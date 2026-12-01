@@ -12,6 +12,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var textModelProvider: TextModelProvider
     public var dictationOverlayStyle: DictationOverlayStyle
     public var djiMicButtonEnabled: Bool
+    /// Also start dictation with the middle mouse button, alongside the trigger key.
+    public var middleMouseButtonEnabled: Bool
     public var suggestMeetingRecording: Bool
     public var useMeetingCalendar: Bool
     /// When set, dictation records from this input device instead of following the system default.
@@ -27,6 +29,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         showPasteDialog: Bool = true,
         pinnedInputDevice: PinnedInputDevice? = nil,
         djiMicButtonEnabled: Bool = false,
+        middleMouseButtonEnabled: Bool = false,
         formatDictationBeforePasting: Bool = false,
         dictationOverlayStyle: DictationOverlayStyle = .recorder,
         textModelProvider: TextModelProvider = .qwen,
@@ -42,6 +45,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         self.showPasteDialog = showPasteDialog
         self.pinnedInputDevice = pinnedInputDevice
         self.djiMicButtonEnabled = djiMicButtonEnabled
+        self.middleMouseButtonEnabled = middleMouseButtonEnabled
         self.formatDictationBeforePasting = formatDictationBeforePasting
         self.dictationOverlayStyle = dictationOverlayStyle
         self.textModelProvider = textModelProvider
@@ -61,6 +65,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         case showPasteDialog
         case pinnedInputDevice
         case djiMicButtonEnabled
+        case middleMouseButtonEnabled
         case formatDictationBeforePasting
         case dictationOverlayStyle
         case textModelProvider
@@ -79,6 +84,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         showPasteDialog = try container.decodeIfPresent(Bool.self, forKey: .showPasteDialog) ?? true
         pinnedInputDevice = try container.decodeIfPresent(PinnedInputDevice.self, forKey: .pinnedInputDevice)
         djiMicButtonEnabled = try container.decodeIfPresent(Bool.self, forKey: .djiMicButtonEnabled) ?? false
+        middleMouseButtonEnabled = try container.decodeIfPresent(Bool.self, forKey: .middleMouseButtonEnabled) ?? false
         formatDictationBeforePasting = try container.decodeIfPresent(Bool.self, forKey: .formatDictationBeforePasting) ?? false
         dictationOverlayStyle = try container.decodeIfPresent(DictationOverlayStyle.self, forKey: .dictationOverlayStyle) ?? .recorder
         textModelProvider = try container.decodeIfPresent(TextModelProvider.self, forKey: .textModelProvider) ?? .qwen

@@ -269,6 +269,126 @@ final class HotkeyMonitorTests: XCTestCase {
         monitor.stop()
     }
 
+    func testMiddleButtonHoldWorksAlongsideTriggerKey() {
+        let source = FakeHotkeyEventSource()
+        var time: TimeInterval = 0
+        let monitor = ControlHotkeyMonitor(source: source, now: { time })
+        var starts = 0
+        var endings = 0
+        monitor.onHoldStarted = { starts += 1 }
+        monitor.onHoldEnded = { endings += 1 }
+        monitor.start()
+        monitor.setMiddleButtonEnabled(true)
+        XCTAssertTrue(source.capturesMiddleButton)
+        source.sendMouse(.otherMouseDown, button: 2)
+        time = 0.25
+        monitor.handleHoldThreshold()
+        source.sendMouse(.otherMouseUp, button: 2)
+        XCTAssertEqual(starts, 1)
+        XCTAssertEqual(endings, 1)
+        XCTAssertEqual(source.middleClickReplays, 0)
+        time = 1
+        source.send(.flagsChanged, keyCode: 59, flags: .maskControl)
+        time = 1.25
+        monitor.handleHoldThreshold()
+        source.send(.flagsChanged, keyCode: 59)
+        XCTAssertEqual(starts, 2)
+        XCTAssertEqual(endings, 2)
+        monitor.stop()
+        XCTAssertFalse(source.capturesMiddleButton)
+    }
+
+    func testMiddleButtonIsIgnoredAndNotCapturedWhenDisabled() {
+        let source = FakeHotkeyEventSource()
+        var time: TimeInterval = 0
+        let monitor = ControlHotkeyMonitor(source: source, now: { time })
+        var starts = 0
+        monitor.onHoldStarted = { starts += 1 }
+        monitor.start()
+        monitor.setMiddleButtonEnabled(true)
+        monitor.setMiddleButtonEnabled(false)
+        XCTAssertFalse(source.capturesMiddleButton)
+        source.sendMouse(.otherMouseDown, button: 2)
+        time = 0.25
+        monitor.handleHoldThreshold()
+        source.sendMouse(.otherMouseUp, button: 2)
+        XCTAssertEqual(starts, 0)
+        monitor.stop()
+    }
+
+    func testMiddleButtonClicksGoToTheAppInsteadOfDictating() {
+        let source = FakeHotkeyEventSource()
+        var time: TimeInterval = 0
+        let monitor = ControlHotkeyMonitor(source: source, now: { time })
+        var taps = 0
+        var doubleTaps = 0
+        var starts = 0
+        monitor.onTap = { taps += 1 }
+        monitor.onDoubleTap = { doubleTaps += 1 }
+        monitor.onHoldStarted = { starts += 1 }
+        monitor.start()
+        monitor.setMiddleButtonEnabled(true)
+        source.sendMouse(.otherMouseDown, button: 2)
+        time = 0.1
+        source.sendMouse(.otherMouseUp, button: 2)
+        time = 0.2
+        source.sendMouse(.otherMouseDown, button: 2)
+        time = 0.3
+        source.sendMouse(.otherMouseUp, button: 2)
+        XCTAssertEqual(source.middleClickReplays, 2)
+        XCTAssertEqual(taps + doubleTaps + starts, 0)
+        monitor.stop()
+    }
+
+    func testOtherInputDuringMiddleButtonPressPreventsDictation() {
+        let source = FakeHotkeyEventSource()
+        var time: TimeInterval = 0
+        let monitor = ControlHotkeyMonitor(source: source, now: { time })
+        var starts = 0
+        var taps = 0
+        monitor.onHoldStarted = { starts += 1 }
+        monitor.onTap = { taps += 1 }
+        monitor.start()
+        monitor.setMiddleButtonEnabled(true)
+        source.sendMouse(.otherMouseDown, button: 2)
+        source.sendMouse(.leftMouseDown, button: 0)
+        time = 0.25
+        monitor.handleHoldThreshold()
+        source.sendMouse(.otherMouseUp, button: 2)
+        source.sendMouse(.otherMouseDown, button: 3)
+        source.sendMouse(.otherMouseUp, button: 3)
+        XCTAssertEqual(starts, 0)
+        XCTAssertEqual(taps, 0)
+        // A press held past the threshold is never replayed as a click.
+        XCTAssertEqual(source.middleClickReplays, 0)
+        monitor.stop()
+    }
+
+    func testMiddleButtonHoldDuringSecureInputWarnsButClickStillWorks() {
+        let source = FakeHotkeyEventSource()
+        var time: TimeInterval = 0
+        let monitor = ControlHotkeyMonitor(source: source, now: { time })
+        var warnings = 0
+        var starts = 0
+        monitor.onSecureInputBlocked = { warnings += 1 }
+        monitor.onHoldStarted = { starts += 1 }
+        monitor.start()
+        monitor.setMiddleButtonEnabled(true)
+        source.isSecureInput = true
+        source.sendMouse(.otherMouseDown, button: 2)
+        source.sendMouse(.otherMouseUp, button: 2)
+        XCTAssertEqual(warnings, 0)
+        XCTAssertEqual(source.middleClickReplays, 1)
+        source.sendMouse(.otherMouseDown, button: 2)
+        time = 0.25
+        monitor.handleHoldThreshold()
+        source.sendMouse(.otherMouseUp, button: 2)
+        XCTAssertEqual(warnings, 1)
+        XCTAssertEqual(starts, 0)
+        XCTAssertEqual(source.middleClickReplays, 1)
+        monitor.stop()
+    }
+
     func testFunctionKeySelectionStartsAndEndsHold() {
         let source = FakeHotkeyEventSource()
         var time: TimeInterval = 0
@@ -516,6 +636,8 @@ private final class FakeHotkeyEventSource: HotkeyEventSource {
     var starts = 0
     var resumes = 0
     var permissionRequests = 0
+    var capturesMiddleButton = false
+    var middleClickReplays = 0
     private var handler: ((CGEventType, CGEvent) -> Void)?
 
     func start(handler: @escaping (CGEventType, CGEvent) -> Void) -> Bool {
@@ -537,10 +659,20 @@ private final class FakeHotkeyEventSource: HotkeyEventSource {
         return isLocalRunning
     }
 
-    func stop() { isRunning = false; isLocalRunning = false; handler = nil }
+    var isCapturingMiddleButton: Bool { capturesMiddleButton }
+    func setCapturesMiddleButton(_ enabled: Bool) -> Bool { capturesMiddleButton = enabled; return enabled }
+    func replayMiddleClick() { middleClickReplays += 1 }
+    func stop() { isRunning = false; isLocalRunning = false; capturesMiddleButton = false; handler = nil }
     func requestPermission() {
         permissionRequests += 1
         if grantOnRequest { hasPermission = true }
+    }
+
+    func sendMouse(_ type: CGEventType, button: Int64, flags: CGEventFlags = []) {
+        let event = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: .zero, mouseButton: .center)!
+        event.setIntegerValueField(.mouseEventButtonNumber, value: button)
+        event.flags = flags
+        handler?(type, event)
     }
 
     func send(_ type: CGEventType, keyCode: CGKeyCode = 0, flags: CGEventFlags = []) {

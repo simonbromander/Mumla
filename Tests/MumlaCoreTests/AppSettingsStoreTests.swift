@@ -27,6 +27,7 @@ final class AppSettingsStoreTests: XCTestCase {
             showPasteDialog: false,
             pinnedInputDevice: PinnedInputDevice(uid: "BuiltInMicrophoneDevice", name: "MacBook Pro Microphone"),
             djiMicButtonEnabled: true,
+            middleMouseButtonEnabled: true,
             formatDictationBeforePasting: true,
             dictationOverlayStyle: .minimal,
             textModelProvider: .appleIntelligence,
@@ -56,6 +57,7 @@ final class AppSettingsStoreTests: XCTestCase {
         XCTAssertEqual(settings.lastLanguage, .swedish)
         XCTAssertTrue(settings.onboardingCompleted)
         XCTAssertEqual(settings.triggerKey, .control)
+        XCTAssertFalse(settings.middleMouseButtonEnabled)
         XCTAssertTrue(settings.showPasteDialog)
         XCTAssertNil(settings.pinnedInputDevice)
         XCTAssertFalse(settings.djiMicButtonEnabled)

@@ -31,6 +31,12 @@ final class ControlHotkeyMonitor {
     private let now: () -> TimeInterval
     private var triggerKey: DictationTriggerKey = .control
     private var gesture = DictationHotkeyGesture()
+    /// The middle mouse button runs its own gesture next to the trigger key.
+    private var middleButtonEnabled = false
+    private var mouseGesture = DictationHotkeyGesture()
+    /// A middle press is in progress; its release either ends a hold or replays the click.
+    private var middlePressed = false
+    private var middlePressedAt: TimeInterval = 0
     private var holdTimer: Timer?
     private var healthTimer: Timer?
 
@@ -47,10 +53,29 @@ final class ControlHotkeyMonitor {
         start()
     }
 
+    func setMiddleButtonEnabled(_ enabled: Bool) {
+        guard middleButtonEnabled != enabled else { return }
+        middleButtonEnabled = enabled
+        holdTimer?.invalidate()
+        dispatch(mouseGesture.reset())
+        middlePressed = false
+        applyMiddleButtonCapture()
+    }
+
+    private func applyMiddleButtonCapture() {
+        _ = source.setCapturesMiddleButton(middleButtonEnabled && status != .stopped)
+    }
+
+    private func resetGestures() {
+        dispatch(gesture.reset())
+        dispatch(mouseGesture.reset())
+    }
+
     func start(forceRestart: Bool = false) {
         scheduleHealthCheckIfNeeded()
         if !forceRestart, source.isRunning, source.hasPermission {
             setStatus(.active)
+            if middleButtonEnabled, !source.isCapturingMiddleButton { applyMiddleButtonCapture() }
             return
         }
         if !forceRestart, !source.hasPermission, !source.isRunning, source.isLocalRunning {
@@ -58,23 +83,25 @@ final class ControlHotkeyMonitor {
             return
         }
         holdTimer?.invalidate()
-        dispatch(gesture.reset())
+        resetGestures()
         source.stop()
         guard source.hasPermission else {
             _ = source.startLocal { [weak self] type, event in self?.handle(type: type, event: event) }
             setStatus(.inputMonitoringRequired)
+            applyMiddleButtonCapture()
             return
         }
         let started = source.start { [weak self] type, event in self?.handle(type: type, event: event) }
         if !started { _ = source.startLocal { [weak self] type, event in self?.handle(type: type, event: event) } }
         setStatus(started ? .active : source.hasPermission ? .unavailable : .inputMonitoringRequired)
+        applyMiddleButtonCapture()
     }
 
     func stop() {
         healthTimer?.invalidate()
         healthTimer = nil
         holdTimer?.invalidate()
-        dispatch(gesture.reset())
+        resetGestures()
         source.stop()
         setStatus(.stopped)
     }
@@ -87,7 +114,7 @@ final class ControlHotkeyMonitor {
     private func handle(type: CGEventType, event: CGEvent) {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             holdTimer?.invalidate()
-            dispatch(gesture.reset())
+            resetGestures()
             if source.resume() {
                 setStatus(.active)
             } else {
@@ -97,25 +124,34 @@ final class ControlHotkeyMonitor {
             }
             return
         }
+        if type == .otherMouseDown || type == .otherMouseUp, isMiddleButton(event) {
+            // Secure Input is checked at the hold threshold, so a plain click still reaches the app.
+            handleMiddleButton(down: type == .otherMouseDown, event: event)
+            return
+        }
         if source.isSecureInput {
             // Modifier changes still arrive while Secure Input is on; only the trigger key warns.
             let state = type == .flagsChanged ? trigger(of: event) : nil
             let triggerPressed = state.map { $0.isEvent && $0.isDown } ?? false
             setGestureStage(.secureInputBlocked)
             holdTimer?.invalidate()
-            dispatch(gesture.reset())
+            resetGestures()
             if triggerPressed { onSecureInputBlocked?() }
             return
         }
         if type == .keyDown, event.getIntegerValueField(.keyboardEventKeycode) == 53 {
             holdTimer?.invalidate()
             _ = gesture.reset()
+            _ = mouseGesture.reset()
             onCancel?()
             return
         }
+        if type == .otherMouseUp { return }
+        // Any other input means the mouse hold was not meant as dictation.
+        dispatch(mouseGesture.interrupt())
         guard type == .flagsChanged else {
-            holdTimer?.invalidate()
             dispatch(gesture.interrupt())
+            rescheduleHoldTimer()
             return
         }
         let flags = event.flags
@@ -125,16 +161,51 @@ final class ControlHotkeyMonitor {
         let now = now()
         if isTriggerEvent, down, !gesture.isPressed {
             setGestureStage(.pressed)
-            dispatch(gesture.press(at: now, eligible: alone))
-            if let delay = gesture.remainingHoldDelay(at: now) { scheduleHoldTimer(delay: delay) }
+            dispatch(gesture.press(at: now, eligible: alone && !mouseGesture.isPressed))
         } else if isTriggerEvent, !down {
             setGestureStage(.released)
-            holdTimer?.invalidate()
             dispatch(gesture.release(at: now))
         } else if !alone {
-            holdTimer?.invalidate()
             dispatch(gesture.interrupt())
         }
+        rescheduleHoldTimer()
+    }
+
+    private func isMiddleButton(_ event: CGEvent) -> Bool {
+        middleButtonEnabled && event.getIntegerValueField(.mouseEventButtonNumber) == middleMouseButtonNumber
+    }
+
+    private func handleMiddleButton(down: Bool, event: CGEvent) {
+        let modifiers: CGEventFlags = [.maskControl, .maskCommand, .maskAlternate, .maskShift, .maskSecondaryFn]
+        let now = now()
+        if down, !middlePressed {
+            middlePressed = true
+            middlePressedAt = now
+            setGestureStage(.pressed)
+            // Only a hold dictates; clicks belong to the app, so there is no tap or double-click action.
+            _ = mouseGesture.reset()
+            dispatch(mouseGesture.press(at: now, eligible: event.flags.rawValue & modifiers.rawValue == 0 && !gesture.isPressed))
+        } else if !down, middlePressed {
+            middlePressed = false
+            setGestureStage(.released)
+            let actions = mouseGesture.release(at: now)
+            if actions.contains(.endHold) {
+                dispatch(actions)
+            } else if now - middlePressedAt < DictationHotkeyGesture.holdThreshold {
+                source.replayMiddleClick()
+            }
+            _ = mouseGesture.reset()
+        }
+        rescheduleHoldTimer()
+    }
+
+    /// One timer serves both gestures; it fires for whichever hold threshold comes first.
+    private func rescheduleHoldTimer(minimumDelay: TimeInterval = 0) {
+        holdTimer?.invalidate()
+        holdTimer = nil
+        let time = now()
+        let delays = [gesture.remainingHoldDelay(at: time), mouseGesture.remainingHoldDelay(at: time)].compactMap { $0 }
+        if let delay = delays.min() { scheduleHoldTimer(delay: max(minimumDelay, delay)) }
     }
 
     func handleHoldThreshold() {
@@ -145,13 +216,14 @@ final class ControlHotkeyMonitor {
                 setGestureStage(.secureInputBlocked)
                 onSecureInputBlocked?()
             }
-            dispatch(gesture.reset())
+            resetGestures()
             return
         }
         let time = now()
         dispatch(gesture.tick(at: time))
+        dispatch(mouseGesture.tick(at: time))
         // Timer wall-clock scheduling and the monotonic gesture clock can differ slightly.
-        if let delay = gesture.remainingHoldDelay(at: time) { scheduleHoldTimer(delay: max(0.001, delay)) }
+        rescheduleHoldTimer(minimumDelay: 0.001)
     }
 
     private func trigger(of event: CGEvent) -> (isEvent: Bool, isDown: Bool, allowed: CGEventFlags) {
@@ -179,9 +251,10 @@ final class ControlHotkeyMonitor {
     func checkHealth() {
         guard status != .stopped else { return }
         let hasPermission = source.hasPermission
+        if middleButtonEnabled, !source.isCapturingMiddleButton { applyMiddleButtonCapture() }
         if hasPermission, source.isRunning { return }
         // Don't interrupt a working in-app hold to retry a failed global listener.
-        if hasPermission, status == .unavailable, gesture.isPressed,
+        if hasPermission, status == .unavailable, gesture.isPressed || mouseGesture.isPressed,
            source.isLocalRunning, NSApplication.shared.isActive { return }
         start()
     }

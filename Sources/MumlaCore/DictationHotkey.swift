@@ -16,6 +16,8 @@ public enum DictationTriggerKey: String, Codable, CaseIterable, Sendable {
 
 public struct DictationHotkeyGesture: Sendable {
     public enum Action: Equatable, Sendable { case startHold, endHold, tap, doubleTap, cancel }
+    /// How long the key must be held before dictation starts.
+    public static let holdThreshold: TimeInterval = 0.25
     public private(set) var isPressed = false
     private var pressedAt: TimeInterval?
     private var lastTapAt: TimeInterval?
@@ -41,14 +43,14 @@ public struct DictationHotkeyGesture: Sendable {
     }
 
     public mutating func tick(at time: TimeInterval) -> [Action] {
-        guard isPressed, !cancelled, !holding, let pressedAt, time - pressedAt >= 0.25 else { return [] }
+        guard isPressed, !cancelled, !holding, let pressedAt, time - pressedAt >= Self.holdThreshold else { return [] }
         holding = true
         return [.startHold]
     }
 
     public func remainingHoldDelay(at time: TimeInterval) -> TimeInterval? {
         guard isPressed, !cancelled, !holding, let pressedAt else { return nil }
-        return max(0, 0.25 - (time - pressedAt))
+        return max(0, Self.holdThreshold - (time - pressedAt))
     }
 
     public mutating func release(at time: TimeInterval) -> [Action] {

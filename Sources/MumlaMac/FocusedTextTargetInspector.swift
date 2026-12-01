@@ -53,7 +53,8 @@ enum FocusedTextTargetInspector {
         return NSRange(location: range.location, length: range.length)
     }
 
-    static func inspect() -> FocusedTextTarget {
+    /// - Parameter timeout: Caps each Accessibility query so a hung app cannot stall the caller.
+    static func inspect(timeout: Float? = nil) -> FocusedTextTarget {
         if IsSecureEventInputEnabled() {
             return .secureText
         }
@@ -63,6 +64,7 @@ enum FocusedTextTargetInspector {
         }
 
         let systemWide = AXUIElementCreateSystemWide()
+        if let timeout { AXUIElementSetMessagingTimeout(systemWide, timeout) }
         var focusedValue: CFTypeRef?
         let result = AXUIElementCopyAttributeValue(
             systemWide,
@@ -79,6 +81,7 @@ enum FocusedTextTargetInspector {
         }
 
         let element = unsafeDowncast(focusedValue, to: AXUIElement.self)
+        if let timeout { AXUIElementSetMessagingTimeout(element, timeout) }
         return inspect(element: element)
     }
 

@@ -5,6 +5,23 @@ import XCTest
 
 @MainActor
 final class HotkeyEventSourceTests: XCTestCase {
+    func testMiddleClickPassesThroughOnlyWhenFocusIsClearlyNotText() {
+        XCTAssertTrue(MiddleClickRouting.passesThrough(focus: .nonText))
+        XCTAssertFalse(MiddleClickRouting.passesThrough(focus: .editableText))
+        XCTAssertFalse(MiddleClickRouting.passesThrough(focus: .secureText))
+        XCTAssertFalse(MiddleClickRouting.passesThrough(focus: .unknown))
+    }
+
+    func testOnlyMiddleButtonEventsAreRouted() {
+        let middle = CGEvent(mouseEventSource: nil, mouseType: .otherMouseDown, mouseCursorPosition: .zero, mouseButton: .center)!
+        let back = CGEvent(mouseEventSource: nil, mouseType: .otherMouseDown, mouseCursorPosition: .zero, mouseButton: .center)!
+        back.setIntegerValueField(.mouseEventButtonNumber, value: 3)
+        XCTAssertTrue(MiddleClickRouting.isMiddleButtonPress(.otherMouseDown, event: middle))
+        XCTAssertTrue(MiddleClickRouting.isMiddleButtonPress(.otherMouseDragged, event: middle))
+        XCTAssertFalse(MiddleClickRouting.isMiddleButtonPress(.otherMouseDown, event: back))
+        XCTAssertFalse(MiddleClickRouting.isMiddleButtonPress(.leftMouseDown, event: middle))
+    }
+
     func testGlobalListenerWithAllRequiredEventsIsAccepted() {
         XCTAssertTrue(MacHotkeyEventSource.isGlobalListener(validTap(), processID: 123))
     }

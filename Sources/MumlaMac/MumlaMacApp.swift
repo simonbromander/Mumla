@@ -73,6 +73,7 @@ final class MumlaMacApp: NSObject, NSApplicationDelegate {
         statusController = StatusMenuController(coordinator: coordinator, updater: updater)
         hotkeyMonitor = ControlHotkeyMonitor()
         coordinator.triggerKeyChanged = { [weak hotkeyMonitor] key in hotkeyMonitor?.setTriggerKey(key) }
+        coordinator.middleMouseButtonEnabledChanged = { [weak hotkeyMonitor] in hotkeyMonitor?.setMiddleButtonEnabled($0) }
         coordinator.requestHotkeyAccess = { [weak hotkeyMonitor] in hotkeyMonitor?.requestPermission() }
         hotkeyMonitor.onStatusChanged = { [weak coordinator] status in coordinator?.updateHotkeyStatus(status) }
         hotkeyMonitor.onGestureStageChanged = { [weak coordinator] stage in coordinator?.hotkeyGestureStage = stage }

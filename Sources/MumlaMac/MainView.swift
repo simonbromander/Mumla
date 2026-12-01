@@ -341,6 +341,75 @@ struct MainView: View {
     private var settings: some View {
         ScrollView {
             VStack(spacing: 0) {
+                settingsHeader(mText("Aktivering", "Activation"), topPadding: 4)
+                settingRow(mText("Dikteringstangent", "Trigger key"), symbol: "keyboard") {
+                    HStack(spacing: 4) {
+                        ForEach(DictationTriggerKey.allCases, id: \.self) { key in
+                            Button { coordinator.setTriggerKey(key) } label: {
+                                Text(key == .rightOption ? mText("Höger ⌥", "Right ⌥") : key.displayName)
+                                    .mumlaFont(size: 11, weight: .medium).frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(MumlaStereoKeyStyle(isLatched: coordinator.settings.triggerKey == key, height: 44))
+                            .accessibilityLabel(key == .rightOption ? mText("Höger alternativ", "Right Option") : key.displayName)
+                            .accessibilityAddTraits(coordinator.settings.triggerKey == key ? .isSelected : [])
+                        }
+                    }.frame(width: 240)
+                }
+                settingRow(mText("Mittenknapp på musen", "Middle mouse button"), symbol: "computermouse") {
+                    Toggle(mText("Mittenknapp på musen", "Middle mouse button"), isOn: Binding(
+                        get: { coordinator.settings.middleMouseButtonEnabled },
+                        set: { coordinator.setMiddleMouseButtonEnabled($0) }
+                    ))
+                    .toggleStyle(MumlaSwitchStyle(showsLabel: false))
+                    .accessibilityIdentifier("settings.middle-mouse-button")
+                }
+                settingRow(mText("DJI-mikrofonknapp", "DJI mic button"), symbol: "dot.radiowaves.left.and.right") {
+                    VStack(alignment: .trailing, spacing: 8) {
+                        Toggle(mText("DJI-mikrofonknapp", "DJI mic button"), isOn: Binding(
+                            get: { coordinator.settings.djiMicButtonEnabled },
+                            set: { coordinator.setDJIMicButtonEnabled($0) }
+                        ))
+                        .toggleStyle(MumlaSwitchStyle(showsLabel: false))
+                        .accessibilityIdentifier("settings.dji-mic-button")
+                        Text(mText("Tryck för att starta eller stoppa diktering. Använder mikrofonen vald under Allmänt.",
+                                   "Press to start or stop dictation. Uses the microphone selected under General."))
+                            .mumlaFont(size: 11).foregroundStyle(palette.secondary)
+                        if coordinator.settings.djiMicButtonEnabled {
+                            Text(coordinator.djiMicButtonStatusText).mumlaFont(size: 11)
+                                .accessibilityIdentifier("settings.dji-mic-status")
+                            if coordinator.djiMicButtonStatus == .helperRunning {
+                                Button { coordinator.quitDJIMicHelper?() } label: {
+                                    Text(mText("Avsluta den separata appen", "Quit the separate app")).frame(minHeight: 44)
+                                }.accessibilityIdentifier("settings.dji-quit-helper")
+                            } else if coordinator.djiMicButtonStatus == .permissionRequired {
+                                Button { coordinator.requestDJIMicAccess?() } label: {
+                                    Text(mText("Tillåt inmatningsövervakning", "Allow Input Monitoring")).frame(minHeight: 44)
+                                }
+                            } else if coordinator.djiMicButtonStatus == .receiverUnavailable {
+                                Button { coordinator.retryDJIMicButton?() } label: {
+                                    Text(mText("Försök igen", "Try again")).frame(minHeight: 44)
+                                }
+                            }
+                        }
+                        Text(mText("Kräver en DJI Mic Mini-mottagare ansluten via USB.", "Requires a DJI Mic Mini receiver connected by USB."))
+                            .mumlaFont(size: 11).foregroundStyle(palette.secondary)
+                    }.multilineTextAlignment(.trailing).frame(maxWidth: 280, alignment: .trailing)
+                }
+                settingRow(mText("Tangentbordsåtkomst", "Keyboard access"), symbol: "keyboard") {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .trailing, spacing: 6) {
+                            Button { coordinator.requestHotkeyPermission() } label: {
+                                Label(coordinator.hotkeyStatusText, systemImage: coordinator.hotkeyMonitorStatus == .active ? "checkmark" : "arrow.up.right")
+                                    .padding(12)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            .accessibilityIdentifier("hotkey-access")
+                            Text(coordinator.hotkeyDiagnosticText).mumlaFont(size: 11).foregroundStyle(palette.secondary)
+                        }.frame(maxWidth: 240)
+                        MumlaIconButton("doc.on.doc", label: mText("Kopiera tangentdiagnostik", "Copy hotkey diagnostics")) { coordinator.copyHotkeyDiagnostics() }
+                    }
+                }
+                settingsHeader(mText("Allmänt", "General"))
                 settingRow(mText("Stil", "Style"), symbol: "paintpalette") {
                     MumlaSkinPicker()
                 }
@@ -364,19 +433,6 @@ struct MainView: View {
                             .accessibilityIdentifier("settings.overlay.\(style.rawValue)")
                         }
                     }.frame(width: 210)
-                }
-                settingRow(mText("Dikteringstangent", "Trigger key"), symbol: "keyboard") {
-                    HStack(spacing: 4) {
-                        ForEach(DictationTriggerKey.allCases, id: \.self) { key in
-                            Button { coordinator.setTriggerKey(key) } label: {
-                                Text(key == .rightOption ? mText("Höger ⌥", "Right ⌥") : key.displayName)
-                                    .mumlaFont(size: 11, weight: .medium).frame(maxWidth: .infinity)
-                            }
-                            .buttonStyle(MumlaStereoKeyStyle(isLatched: coordinator.settings.triggerKey == key, height: 44))
-                            .accessibilityLabel(key == .rightOption ? mText("Höger alternativ", "Right Option") : key.displayName)
-                            .accessibilityAddTraits(coordinator.settings.triggerKey == key ? .isSelected : [])
-                        }
-                    }.frame(width: 240)
                 }
                 settingRow(mText("Språk", "Language"), symbol: "globe") {
                     HStack(spacing: 4) {
@@ -418,52 +474,6 @@ struct MainView: View {
                         Button { Task { await coordinator.requestMicrophonePermission() } } label: {
                             Label(mText("Tillåt", "Allow"), systemImage: "mic").padding(12)
                         }
-                    }
-                }
-                settingRow(mText("DJI-mikrofonknapp", "DJI mic button"), symbol: "dot.radiowaves.left.and.right") {
-                    VStack(alignment: .trailing, spacing: 8) {
-                        Toggle(mText("DJI-mikrofonknapp", "DJI mic button"), isOn: Binding(
-                            get: { coordinator.settings.djiMicButtonEnabled },
-                            set: { coordinator.setDJIMicButtonEnabled($0) }
-                        ))
-                        .toggleStyle(MumlaSwitchStyle(showsLabel: false))
-                        .accessibilityIdentifier("settings.dji-mic-button")
-                        Text(mText("Tryck för att starta eller stoppa diktering. Använder mikrofonen vald ovan.",
-                                   "Press to start or stop dictation. Uses the microphone selected above."))
-                            .mumlaFont(size: 11).foregroundStyle(palette.secondary)
-                        if coordinator.settings.djiMicButtonEnabled {
-                            Text(coordinator.djiMicButtonStatusText).mumlaFont(size: 11)
-                                .accessibilityIdentifier("settings.dji-mic-status")
-                            if coordinator.djiMicButtonStatus == .helperRunning {
-                                Button { coordinator.quitDJIMicHelper?() } label: {
-                                    Text(mText("Avsluta den separata appen", "Quit the separate app")).frame(minHeight: 44)
-                                }.accessibilityIdentifier("settings.dji-quit-helper")
-                            } else if coordinator.djiMicButtonStatus == .permissionRequired {
-                                Button { coordinator.requestDJIMicAccess?() } label: {
-                                    Text(mText("Tillåt inmatningsövervakning", "Allow Input Monitoring")).frame(minHeight: 44)
-                                }
-                            } else if coordinator.djiMicButtonStatus == .receiverUnavailable {
-                                Button { coordinator.retryDJIMicButton?() } label: {
-                                    Text(mText("Försök igen", "Try again")).frame(minHeight: 44)
-                                }
-                            }
-                        }
-                        Text(mText("Kräver en DJI Mic Mini-mottagare ansluten via USB.", "Requires a DJI Mic Mini receiver connected by USB."))
-                            .mumlaFont(size: 11).foregroundStyle(palette.secondary)
-                    }.multilineTextAlignment(.trailing).frame(maxWidth: 280, alignment: .trailing)
-                }
-                settingRow(mText("Tangentbordsåtkomst", "Keyboard access"), symbol: "keyboard") {
-                    HStack(spacing: 12) {
-                        VStack(alignment: .trailing, spacing: 6) {
-                            Button { coordinator.requestHotkeyPermission() } label: {
-                                Label(coordinator.hotkeyStatusText, systemImage: coordinator.hotkeyMonitorStatus == .active ? "checkmark" : "arrow.up.right")
-                                    .padding(12)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                            .accessibilityIdentifier("hotkey-access")
-                            Text(coordinator.hotkeyDiagnosticText).mumlaFont(size: 11).foregroundStyle(palette.secondary)
-                        }.frame(maxWidth: 240)
-                        MumlaIconButton("doc.on.doc", label: mText("Kopiera tangentdiagnostik", "Copy hotkey diagnostics")) { coordinator.copyHotkeyDiagnostics() }
                     }
                 }
                 settingRow(mText("Hjälpmedel", "Accessibility"), symbol: "hand.point.up.left") {
@@ -537,6 +547,12 @@ struct MainView: View {
 
     @ViewBuilder private func checkedLabel(_ title: String, isChecked: Bool) -> some View {
         if isChecked { Label(title, systemImage: "checkmark") } else { Text(title) }
+    }
+
+    private func settingsHeader(_ title: String, topPadding: CGFloat = 28) -> some View {
+        Text(title.uppercased()).mumlaFont(size: 11, weight: .medium).foregroundStyle(palette.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.top, topPadding).padding(.bottom, 6)
+            .accessibilityAddTraits(.isHeader)
     }
 
     private func settingRow<Content: View>(_ title: String, symbol: String, @ViewBuilder accessory: () -> Content) -> some View {

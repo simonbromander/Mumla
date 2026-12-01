@@ -104,6 +104,7 @@ final class AppCoordinator: ObservableObject {
     var triggerKeyChanged: ((DictationTriggerKey) -> Void)?
     var requestHotkeyAccess: (() -> Void)?
     var djiMicButtonEnabledChanged: ((Bool) -> Void)?
+    var middleMouseButtonEnabledChanged: ((Bool) -> Void)?
     var requestDJIMicAccess: (() -> Void)?
     var retryDJIMicButton: (() -> Void)?
     var quitDJIMicHelper: (() -> Void)?
@@ -180,6 +181,7 @@ final class AppCoordinator: ObservableObject {
         languageMode = settings.languageMode
         triggerKeyChanged?(settings.triggerKey)
         djiMicButtonEnabledChanged?(settings.djiMicButtonEnabled)
+        middleMouseButtonEnabledChanged?(settings.middleMouseButtonEnabled)
         refreshLaunchAtLoginStatus()
         history = (try? historyStore.load()) ?? []
         dictionaryEntries = (try? dictionaryStore.load()) ?? []
@@ -272,6 +274,19 @@ final class AppCoordinator: ObservableObject {
         }
     }
 
+    func setMiddleMouseButtonEnabled(_ enabled: Bool) {
+        guard settings.middleMouseButtonEnabled != enabled else { return }
+        var updated = settings
+        updated.middleMouseButtonEnabled = enabled
+        do {
+            try settingsStore.save(updated)
+            settings = updated
+            // Keeping the click away from other apps needs Accessibility.
+            if enabled, !AccessibilityPermission.isTrusted { AccessibilityPermission.request() }
+            middleMouseButtonEnabledChanged?(enabled)
+        } catch { statusText = "Settings save failed" }
+    }
+
     func setDJIMicButtonEnabled(_ enabled: Bool) {
         guard settings.djiMicButtonEnabled != enabled else { return }
         var updated = settings
@@ -341,7 +356,7 @@ final class AppCoordinator: ObservableObject {
             "Mumla \(info["CFBundleShortVersionString"] ?? "dev") (\(info["CFBundleVersion"] ?? "dev"))",
             "Distribution: \(info["MumlaDistribution"] ?? "dev")",
             "Bundle: \(Bundle.main.bundleIdentifier ?? "unbundled")",
-            "Trigger: \(settings.triggerKey.rawValue)",
+            "Trigger: \(settings.triggerKey.rawValue)\(settings.middleMouseButtonEnabled ? " + middle mouse button" : "")",
             "Input Monitoring: \(CGPreflightListenEventAccess())",
             "Accessibility: \(AccessibilityPermission.isTrusted)",
             "Secure Input: \(IsSecureEventInputEnabled())",
