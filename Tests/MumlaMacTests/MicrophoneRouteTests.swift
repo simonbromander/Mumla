@@ -19,10 +19,48 @@ final class MicrophoneRouteTests: XCTestCase {
     }
 
     private func makeRouter(_ hardware: FakeBluetoothHardware, keeper: FakeKeeper = FakeKeeper(),
-                            supported: Bool = true) -> MicrophoneRouteCoordinator {
-        MicrophoneRouteCoordinator(hardware: hardware, keeper: keeper,
-                                   environment: StereoHFPEnvironment(isSupported: supported),
-                                   timing: .immediate, defaults: defaults, sleep: { _ in })
+                            supported: Bool = true, enabled: Bool = true) -> MicrophoneRouteCoordinator {
+        let router = MicrophoneRouteCoordinator(hardware: hardware, keeper: keeper,
+                                                environment: StereoHFPEnvironment(isSupported: supported),
+                                                timing: .immediate, defaults: defaults, sleep: { _ in })
+        router.setInstantMicEnabled(enabled)
+        return router
+    }
+
+    func testSettingOffMakesNoRouteChangesAndFollowsEarlierBehaviour() {
+        let hardware = FakeBluetoothHardware.airPodsDefault()
+        let keeper = FakeKeeper()
+        let router = makeRouter(hardware, keeper: keeper, enabled: false)
+
+        XCTAssertEqual(router.beginSynchronously(pinnedUID: nil), MicrophoneRoute(inputUID: nil, kind: .systemDefault),
+                       "The default input is followed as before, with no built-in fallback")
+        router.endSynchronously()
+        XCTAssertEqual(router.beginSynchronously(pinnedUID: "usb"), MicrophoneRoute(inputUID: "usb", kind: .pinned))
+        router.endSynchronously()
+        router.refreshInstantMicSynchronously(pinnedUID: nil)
+        router.recoverAfterUnexpectedExitSynchronously()
+        router.releaseSynchronously()
+
+        XCTAssertEqual(hardware.formatWrites, [], "No btfo writes while the setting is off")
+        XCTAssertEqual(hardware.profile, .a2dp)
+        XCTAssertEqual(hardware.volumeWrites, 0)
+        XCTAssertEqual(keeper.starts, 0)
+        XCTAssertNil(defaults.string(forKey: MicrophoneRouteCoordinator.engagedOutputDefaultsKey))
+    }
+
+    func testTurningTheSettingOffDuringRecordingRestoresWhenItEnds() {
+        let hardware = FakeBluetoothHardware.airPodsDefault()
+        let keeper = FakeKeeper()
+        let router = makeRouter(hardware, keeper: keeper)
+        XCTAssertEqual(router.beginSynchronously(pinnedUID: nil).kind, .stereoHFP)
+        router.setInstantMicEnabled(false)
+        router.refreshInstantMicSynchronously(pinnedUID: nil) // ignored while recording
+        XCTAssertEqual(hardware.profile, .sco)
+        router.endSynchronously()
+        XCTAssertEqual(hardware.formatWrites, [true, false])
+        XCTAssertEqual(hardware.profile, .a2dp)
+        XCTAssertFalse(keeper.isHolding)
+        XCTAssertNil(defaults.string(forKey: MicrophoneRouteCoordinator.engagedOutputDefaultsKey))
     }
 
     func testDefaultAirPodsSwitchToStereoHFPAndRestoreA2DPWithVolume() {
@@ -37,6 +75,7 @@ final class MicrophoneRouteTests: XCTestCase {
         XCTAssertEqual(defaults.string(forKey: MicrophoneRouteCoordinator.engagedOutputDefaultsKey), "airpods:output")
 
         hardware.volume = 1 // Stereo HFP comes up loud; restoring puts it back.
+        router.setInstantMicEnabled(false) // With the setting on, Instant Mic keeps Stereo HFP after recording; off restores.
         router.endSynchronously()
         XCTAssertEqual(hardware.formatWrites, [true, false])
         XCTAssertEqual(hardware.profile, .a2dp)
@@ -114,6 +153,7 @@ final class MicrophoneRouteTests: XCTestCase {
         let router = makeRouter(hardware)
         XCTAssertEqual(router.beginSynchronously(pinnedUID: "airpods:input"),
                        MicrophoneRoute(inputUID: "airpods:input", kind: .stereoHFP))
+        router.setInstantMicEnabled(false) // With the setting on, Instant Mic keeps Stereo HFP after recording; off restores.
         router.endSynchronously()
         XCTAssertEqual(hardware.formatWrites, [true, false])
     }
@@ -126,6 +166,7 @@ final class MicrophoneRouteTests: XCTestCase {
         XCTAssertEqual(hardware.formatWrites, [true], "The second start reuses the engagement")
         router.endSynchronously()
         XCTAssertEqual(hardware.profile, .sco)
+        router.setInstantMicEnabled(false) // With the setting on, Instant Mic keeps Stereo HFP after recording; off restores.
         router.endSynchronously()
         XCTAssertEqual(hardware.formatWrites, [true, false])
     }
@@ -135,6 +176,7 @@ final class MicrophoneRouteTests: XCTestCase {
         hardware.formatChangesProfile = false
         let router = makeRouter(hardware)
         XCTAssertEqual(router.beginSynchronously(pinnedUID: nil).kind, .stereoHFP)
+        router.setInstantMicEnabled(false) // With the setting on, Instant Mic keeps Stereo HFP after recording; off restores.
         router.endSynchronously()
         XCTAssertEqual(hardware.formatWrites, [true, false])
     }
@@ -168,7 +210,7 @@ final class MicrophoneRouteTests: XCTestCase {
     func testInstantMicIsOffByDefault() {
         let hardware = FakeBluetoothHardware.airPodsDefault()
         let keeper = FakeKeeper()
-        let router = makeRouter(hardware, keeper: keeper)
+        let router = makeRouter(hardware, keeper: keeper, enabled: false)
         router.refreshInstantMicSynchronously(pinnedUID: nil)
         XCTAssertEqual(hardware.formatWrites, [])
         _ = router.beginSynchronously(pinnedUID: nil)
@@ -255,6 +297,7 @@ private final class FakeBluetoothHardware: BluetoothAudioHardware {
     var formatChangesProfile = true
     var formatWrites: [Bool] = []
     var volume: Float? = 0.5
+    var volumeWrites = 0
 
     static func airPodsDefault() -> FakeBluetoothHardware {
         let hardware = FakeBluetoothHardware()
@@ -283,7 +326,7 @@ private final class FakeBluetoothHardware: BluetoothAudioHardware {
         return noErr
     }
     func outputVolume(_ output: AudioDeviceID) -> Float? { volume }
-    func setOutputVolume(_ volume: Float, on output: AudioDeviceID) { self.volume = volume }
+    func setOutputVolume(_ volume: Float, on output: AudioDeviceID) { volumeWrites += 1; self.volume = volume }
 }
 
 private final class FakeKeeper: InputKeeping {

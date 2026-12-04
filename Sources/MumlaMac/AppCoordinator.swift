@@ -60,7 +60,7 @@ final class AppCoordinator: ObservableObject {
             return self.connectedPinnedInputDeviceUID()
         }
         result.prepareMicrophone = { [weak self] in
-            guard let self, let microphoneRoute = self.microphoneRoute else { return }
+            guard let self, let microphoneRoute = self.microphoneRoute, microphoneRoute.instantMicEnabled else { return }
             self.refreshInputDevices()
             self.meetingMicrophoneRoute = await microphoneRoute.begin(pinnedUID: self.connectedPinnedInputDeviceUID())
         }
@@ -1080,7 +1080,7 @@ final class AppCoordinator: ObservableObject {
         let permission = await recorder.microphonePermissionGranted()
         guard pendingStartID == startID else { return }
         var recordingUID = connectedPinnedInputDeviceUID()
-        if permission, let microphoneRoute {
+        if permission, let microphoneRoute, settings.instantMicEnabled {
             // Switch supported AirPods to Stereo HFP before capture, or pick the built-in microphone.
             let route = await microphoneRoute.begin(pinnedUID: recordingUID)
             dictationRouteActive = true
@@ -1096,8 +1096,8 @@ final class AppCoordinator: ObservableObject {
         }
 
         do {
-            _ = try recorder.start(inputDeviceUID: recordingUID)
-            if recorder.lastStartUsedFallbackInput {
+            _ = try recorder.start(inputDeviceUID: recordingUID, avoidBluetoothDefault: settings.instantMicEnabled)
+            if settings.instantMicEnabled, recorder.lastStartUsedFallbackInput {
                 statusText = mText("Vald mikrofon startade inte, en annan används", "Selected microphone failed, using another")
             }
             let elapsed = startup.duration(to: .now).components

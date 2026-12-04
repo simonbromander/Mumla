@@ -7,6 +7,12 @@ Murphy); see `THIRD_PARTY_NOTICES.md`.
 
 ## Behaviour
 
+Everything below is behind one setting, **Instant Mic (AirPods)** in Mikrofon
+settings, off by default. While it is off, Mumla makes no Bluetooth format
+changes, holds no input open, follows the system default input as in earlier
+builds, and has no built-in microphone fallback. Turning it off restores A2DP
+at once, or when the current recording ends.
+
 - Before capture starts, `MicrophoneRouteCoordinator` resolves the input. A
   pinned microphone always wins.
 - If the input is AirPods that report Stereo HFP support (`shsp`, `shen`, a
@@ -16,6 +22,9 @@ Murphy); see `THIRD_PARTY_NOTICES.md`.
   `btfo=0`, waits for `tacl`, and restores the volume. App quit sends `btfo=0`
   synchronously. A UserDefaults marker lets the next launch restore A2DP after a
   crash.
+- With the setting on, Instant Mic also keeps the AirPods in Stereo HFP between
+  recordings, so A2DP returns when the setting is turned off, the AirPods
+  disconnect, or Mumla quits (a recording in progress restores when it ends).
 - A headset already in HFP (for example during a call) is left as it is.
 - If Stereo HFP is unavailable, output is already playing (`btfo=1` would land in
   24 kHz Low Stereo), or the request fails, and nothing is pinned, Mumla records

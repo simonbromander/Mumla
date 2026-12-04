@@ -94,7 +94,8 @@ public final class MicrophoneRouteCoordinator: @unchecked Sendable {
         }
     }
 
-    /// Instant Mic is off until the app applies the user's setting.
+    /// The one switch for everything here: Stereo HFP while recording and Instant Mic between recordings.
+    /// Off until the app applies the user's setting.
     public var instantMicEnabled: Bool {
         settingLock.lock(); defer { settingLock.unlock() }
         return instantMicSetting
@@ -147,6 +148,11 @@ public final class MicrophoneRouteCoordinator: @unchecked Sendable {
 
     private func performBegin(pinnedUID: String?) -> MicrophoneRoute {
         activeRecordings += 1
+        // Off (the default): behave exactly like builds before Stereo HFP. No hardware is read or
+        // written, the pinned microphone or the system default input is used as is.
+        guard instantMicEnabled else {
+            return MicrophoneRoute(inputUID: pinnedUID, kind: pinnedUID == nil ? .systemDefault : .pinned)
+        }
         let pinnedDevice = pinnedUID.flatMap(hardware.device(forUID:))
         // A pinned microphone always wins, even when it can't be resolved right now.
         if let pinnedUID, pinnedDevice == nil { return MicrophoneRoute(inputUID: pinnedUID, kind: .pinned) }

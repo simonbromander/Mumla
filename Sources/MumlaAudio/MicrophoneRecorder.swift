@@ -41,9 +41,10 @@ public final class MicrophoneRecorder: NSObject, @unchecked Sendable {
     }
 
     /// Starts recording. On macOS, a connected `inputDeviceUID` is used regardless of the
-    /// system default input. If it can't start, or none is given, a Bluetooth system default is
-    /// passed over for the built-in microphone so recording never moves to AirPods silently.
-    public func start(inputDeviceUID: String? = nil) throws -> URL {
+    /// system default input. With `avoidBluetoothDefault`, a Bluetooth system default is passed over
+    /// for the built-in microphone, so recording never moves to AirPods silently. Without it the
+    /// system default is used exactly as in earlier builds.
+    public func start(inputDeviceUID: String? = nil, avoidBluetoothDefault: Bool = false) throws -> URL {
         if let recorder, recorder.isRecording {
             throw MicrophoneRecorderError.alreadyRecording
         }
@@ -62,7 +63,7 @@ public final class MicrophoneRecorder: NSObject, @unchecked Sendable {
         #if os(macOS)
         let hardware = CoreAudioBluetoothHardware.shared
         let requested = inputDeviceUID.flatMap(AudioInputDevices.deviceID(forUID:))
-        let defaultIsBluetooth = hardware.defaultInputDevice().map(hardware.isBluetooth) ?? false
+        let defaultIsBluetooth = avoidBluetoothDefault && (hardware.defaultInputDevice().map(hardware.isBluetooth) ?? false)
         let candidates = MicrophoneFallbackCandidate.order(requested: requested, defaultInputIsBluetooth: defaultIsBluetooth,
                                                            builtIn: defaultIsBluetooth ? hardware.builtInInputDevice() : nil)
         for case .device(let deviceID) in candidates {

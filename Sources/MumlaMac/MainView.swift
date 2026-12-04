@@ -486,8 +486,8 @@ struct MainView: View {
                         .disabled(!coordinator.isInstantMicSupported)
                         .accessibilityIdentifier("settings.instant-mic")
                         Text(coordinator.isInstantMicSupported
-                             ? mText("Håller AirPods-mikrofonen varm så att dikteringen startar snabbare. Drar lite batteri och kräver AirPods med stöd för Stereo HFP.",
-                                     "Keeps the AirPods mic warm so dictation starts faster. Uses a little battery and needs AirPods with Stereo HFP support.")
+                             ? mText("Byter AirPods till Stereo HFP medan du spelar in och håller mikrofonen varm så att dikteringen startar snabbare. Drar lite batteri och kräver AirPods med stöd för Stereo HFP. Av som standard.",
+                                     "Switches AirPods to Stereo HFP while recording and keeps the mic warm so dictation starts faster. Uses a little battery and needs AirPods with Stereo HFP support. Off by default.")
                              : mText("Kräver macOS 26 eller senare på en Mac med Apple-chip.",
                                      "Requires macOS 26 or later on a Mac with Apple silicon."))
                             .mumlaFont(size: 11).foregroundStyle(palette.secondary)
