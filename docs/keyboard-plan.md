@@ -3,6 +3,35 @@
 Status: experimental internal beta; physical-iPhone acceptance is pending.
 The App Group is assigned to the app and both extensions. Updated 2026-10-07.
 
+## Dictation-Only Surface: 2026-12-04
+
+The shipped keyboard extension is dictation-only. The letter, number and symbol
+rows, shift, layout switch, suggestion strip, typing language and autocorrect
+controls are hidden. What remains: the LCD status and meter, a larger record key,
+cancel/end session, the result preview with insert/keep, and one input row with
+next keyboard (globe), space (with cursor drag), repeating delete and return.
+
+- `MumlaKeyboardView(dictationOnly:)` defaults to `false`; the typing code is kept.
+- The extension sets it through the `MUMLA_DICTATION_ONLY_KEYBOARD` compilation
+  condition in `project.yml` (also set for `MumlaUITests`). Removing the flag from
+  both targets and regenerating the project restores the full keyboard.
+- In dictation-only mode space, delete and return insert literally through
+  `UITextDocumentProxy`; autocorrect never rewrites dictated text, and the
+  supplementary lexicon is not loaded.
+- Keyboard height drops to 226/270 pt portrait and 180/224 pt landscape; the
+  activation help text scales down instead of pushing the globe out of view.
+- Recording, model and App Group contract are unchanged: the containing app
+  owns the microphone and Pianissimo; the extension never opens another app.
+
+App Review: guideline 4.4.1 asks keyboards to provide input functionality and
+to work without Full Access. Without Full Access this surface offers only space,
+delete, return and the globe, so App Store review is a risk. It is intended for
+personal TestFlight use until that risk is accepted or tested.
+
+The `--keyboard-dictation-only` launch argument shows the same surface in the
+DEBUG preview harness. Real-extension UI tests follow the compilation condition;
+letter-typing tests skip when it is set. Physical-iPhone acceptance is pending.
+
 ## Session Startup Update: 2026-10-07
 
 - Offer 15-minute, one-hour and two-hour armed sessions; default to one hour.
