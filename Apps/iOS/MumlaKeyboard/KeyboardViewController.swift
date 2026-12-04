@@ -3,6 +3,14 @@ import MumlaUI
 import SwiftUI
 import UIKit
 
+// MUMLA_DICTATION_ONLY_KEYBOARD (project.yml) ships the dictation-only surface.
+// Remove the flag to restore the full letter keyboard; the typing code stays in place.
+#if MUMLA_DICTATION_ONLY_KEYBOARD
+let keyboardIsDictationOnly = true
+#else
+let keyboardIsDictationOnly = false
+#endif
+
 @MainActor
 final class KeyboardViewController: UIInputViewController {
     private let client = KeyboardClient()
@@ -17,11 +25,11 @@ final class KeyboardViewController: UIInputViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         primaryLanguage = typing.language
-        Task { [weak self] in
+        if !keyboardIsDictationOnly { Task { [weak self] in
             guard let self else { return }
             let lexicon = await requestSupplementaryLexicon()
             typing.setLexicon(lexicon.entries.map { (input: $0.userInput, output: $0.documentText) })
-        }
+        } }
         client.onRefresh = { [weak self] in self?.receiveResult(); self?.updateHeight() }
         let root = KeyboardRoot(client: client, controller: self)
         let host = UIHostingController(rootView: root)
@@ -34,7 +42,7 @@ final class KeyboardViewController: UIInputViewController {
             host.view.topAnchor.constraint(equalTo: view.topAnchor),
             host.view.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
-        let height = view.heightAnchor.constraint(equalToConstant: 344)
+        let height = view.heightAnchor.constraint(equalToConstant: keyboardIsDictationOnly ? 226 : 344)
         height.priority = .init(999); height.isActive = true
         heightConstraint = height; self.host = host
     }
@@ -96,14 +104,19 @@ final class KeyboardViewController: UIInputViewController {
     }
     private func updateHeight() {
         let landscape = view.window?.windowScene?.interfaceOrientation.isLandscape == true
-        let height: CGFloat = landscape ? (client.result == nil ? 266 : 306) : (client.result == nil ? 344 : 384)
+        let height: CGFloat = keyboardIsDictationOnly
+            ? (landscape ? (client.result == nil ? 180 : 224) : (client.result == nil ? 226 : 270))
+            : (landscape ? (client.result == nil ? 266 : 306) : (client.result == nil ? 344 : 384))
         if heightConstraint?.constant != height { heightConstraint?.constant = height }
     }
     func type(_ text: String) {
+        // Dictation-only keys insert literally: no autocorrect may rewrite dictated words.
+        if keyboardIsDictationOnly { applyingEdit = true; textDocumentProxy.insertText(text); applyingEdit = false; return }
         refreshTyping()
         apply(typing.insert(text))
     }
     func delete() {
+        if keyboardIsDictationOnly { applyingEdit = true; textDocumentProxy.deleteBackward(); applyingEdit = false; return }
         refreshTyping()
         apply(typing.delete())
     }
@@ -186,7 +199,7 @@ private struct KeyboardRoot: View {
                 typing.toggleLanguage(); controller?.primaryLanguage = typing.language
             },
             onCorrection: { typing.toggleCorrection() }, onCursorMove: { controller?.moveCursor($0) },
-            pendingAction: client.pending?.action)
+            pendingAction: client.pending?.action, dictationOnly: keyboardIsDictationOnly)
     }
 }
 
