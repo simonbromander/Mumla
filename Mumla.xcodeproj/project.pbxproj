@@ -1303,6 +1303,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.mumla.app.keyboard;
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) MUMLA_DICTATION_ONLY_KEYBOARD";
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Direct;
@@ -1321,6 +1322,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.mumla.app.keyboard;
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) MUMLA_DICTATION_ONLY_KEYBOARD";
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Release;
@@ -1572,6 +1574,7 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.mumla.app.uitests;
 				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) MUMLA_DICTATION_ONLY_KEYBOARD";
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_TARGET_NAME = Mumla;
 			};
@@ -1678,6 +1681,7 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.mumla.app.uitests;
 				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) MUMLA_DICTATION_ONLY_KEYBOARD";
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_TARGET_NAME = Mumla;
 			};
@@ -1836,6 +1840,7 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.mumla.app.uitests;
 				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) MUMLA_DICTATION_ONLY_KEYBOARD";
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_TARGET_NAME = Mumla;
 			};
@@ -1872,6 +1877,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.mumla.app.keyboard;
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) MUMLA_DICTATION_ONLY_KEYBOARD";
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Debug;

@@ -1,6 +1,15 @@
 import XCTest
 import UIKit
 
+// Mirrors the extension's compilation condition from project.yml.
+#if MUMLA_DICTATION_ONLY_KEYBOARD
+private let dictationOnlyKeyboard = true
+#else
+private let dictationOnlyKeyboard = false
+#endif
+/// An element that only the Mumla keyboard extension shows, in either surface.
+private let mumlaKeyboardMarker = dictationOnlyKeyboard ? "keyboard.return" : "keyboard.key.h"
+
 @MainActor
 final class MumlaUITests: XCTestCase {
     func testNativeStylePersistsWithoutChangingAppearanceOrHistory() {
@@ -271,7 +280,8 @@ final class MumlaUITests: XCTestCase {
         capture("62-formatting-large-text-dark", app: app)
     }
 
-    func testKeyboardEverydayTypingInRealExtension() {
+    func testKeyboardEverydayTypingInRealExtension() throws {
+        try XCTSkipIf(dictationOnlyKeyboard, "The extension is dictation-only; typing is covered by the preview harness and core tests.")
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing", "--keyboard-host", "-AppleLanguages", "(en)"]
         app.launch()
@@ -330,7 +340,8 @@ final class MumlaUITests: XCTestCase {
         capture("48-keyboard-everyday-typing", app: app)
     }
 
-    func testKeyboardLiteralFieldDisablesCorrectionsAndCapitalization() {
+    func testKeyboardLiteralFieldDisablesCorrectionsAndCapitalization() throws {
+        try XCTSkipIf(dictationOnlyKeyboard, "The extension is dictation-only and inserts space literally.")
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing", "--keyboard-host", "--keyboard-literal-field", "-AppleLanguages", "(en)"]
         app.launch()
@@ -401,8 +412,10 @@ final class MumlaUITests: XCTestCase {
         expectation(for: NSPredicate(format: "value == %@", "Hej från Mumla."), evaluatedWith: field)
         waitForExpectations(timeout: 5)
         XCTAssertFalse(app.buttons["keyboard.insert"].exists)
-        app.buttons["keyboard.key.å"].tap()
-        XCTAssertEqual(field.value as? String, "Hej från Mumla.å")
+        let followUp = dictationOnlyKeyboard ? "keyboard.space" : "keyboard.key.å"
+        let typed = dictationOnlyKeyboard ? "Hej från Mumla. " : "Hej från Mumla.å"
+        app.buttons[followUp].tap()
+        XCTAssertEqual(field.value as? String, typed)
         capture("39-keyboard-real-insertion", app: app)
         app.buttons["keyboard.end"].tap()
         expectation(for: NSPredicate(format: "label == %@", "Enable dictation"), evaluatedWith: record)
@@ -410,7 +423,7 @@ final class MumlaUITests: XCTestCase {
         record.tap()
         XCTAssertTrue(app.staticTexts["keyboard.activationMessage"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts["keyboard.activationMessage"].label.contains("Start session"))
-        XCTAssertEqual(field.value as? String, "Hej från Mumla.å")
+        XCTAssertEqual(field.value as? String, typed)
         app.buttons["keyboard.activationClose"].tap()
     }
 
@@ -424,11 +437,23 @@ final class MumlaUITests: XCTestCase {
         app.launch()
         defer { restoreSystemKeyboard(app) }
         selectMumlaKeyboard(app)
-        XCTAssertTrue(app.buttons["keyboard.key.h"].waitForExistence(timeout: 5))
-        for key in ["h", "e", "j"] { app.buttons["keyboard.key.\(key)"].tap() }
-        app.buttons["keyboard.space"].tap()
-        for key in ["å", "ä", "ö"] { app.buttons["keyboard.key.\(key)"].tap() }
-        XCTAssertEqual(app.textViews["keyboard.hostField"].value as? String, "Hej åäö")
+        if dictationOnlyKeyboard {
+            XCTAssertTrue(app.buttons["keyboard.space"].waitForExistence(timeout: 5))
+            for hidden in ["keyboard.key.h", "keyboard.shift", "keyboard.layout", "keyboard.language"] {
+                XCTAssertFalse(app.buttons[hidden].exists, hidden)
+            }
+            app.buttons["keyboard.space"].tap(); app.buttons["keyboard.space"].tap()
+            app.buttons["keyboard.delete"].tap()
+            XCTAssertEqual(app.textViews["keyboard.hostField"].value as? String, " ")
+            app.buttons["keyboard.return"].tap()
+            XCTAssertEqual(app.textViews["keyboard.hostField"].value as? String, " \n")
+        } else {
+            XCTAssertTrue(app.buttons["keyboard.key.h"].waitForExistence(timeout: 5))
+            for key in ["h", "e", "j"] { app.buttons["keyboard.key.\(key)"].tap() }
+            app.buttons["keyboard.space"].tap()
+            for key in ["å", "ä", "ö"] { app.buttons["keyboard.key.\(key)"].tap() }
+            XCTAssertEqual(app.textViews["keyboard.hostField"].value as? String, "Hej åäö")
+        }
         app.buttons["keyboard.record"].tap()
         XCTAssertTrue(app.staticTexts["keyboard.activationMessage"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts["keyboard.activationMessage"].label.contains("Full Access"))
@@ -456,8 +481,8 @@ final class MumlaUITests: XCTestCase {
         XCTAssertTrue(app.buttons["keyboard.globe"].isHittable)
         capture("44-keyboard-connection-lost", app: app)
         app.buttons["keyboard.activationClose"].tap()
-        app.buttons["keyboard.key.h"].tap()
-        XCTAssertEqual(app.textViews["keyboard.hostField"].value as? String, "H")
+        app.buttons[dictationOnlyKeyboard ? "keyboard.space" : "keyboard.key.h"].tap()
+        XCTAssertEqual(app.textViews["keyboard.hostField"].value as? String, dictationOnlyKeyboard ? " " : "H")
         XCTAssertFalse(app.buttons["keyboard.cancel"].exists)
     }
 
@@ -503,12 +528,12 @@ final class MumlaUITests: XCTestCase {
     private func selectMumlaKeyboard(_ app: XCUIApplication) {
         XCTAssertTrue(app.textViews["keyboard.hostField"].waitForExistence(timeout: 5))
         app.textViews["keyboard.hostField"].tap()
-        if !app.buttons["keyboard.key.h"].exists {
+        if !app.buttons[mumlaKeyboardMarker].exists {
             let globe = app.buttons["Next keyboard"].firstMatch
             XCTAssertTrue(globe.waitForExistence(timeout: 3)); globe.press(forDuration: 1)
             app.staticTexts["Mumla"].firstMatch.tap()
         }
-        XCTAssertTrue(app.buttons["keyboard.key.h"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons[mumlaKeyboardMarker].waitForExistence(timeout: 5))
     }
 
     private func restoreSystemKeyboard(_ app: XCUIApplication) {
@@ -516,7 +541,7 @@ final class MumlaUITests: XCTestCase {
         guard globe.exists && globe.isHittable else { return }
         globe.tap()
         let switched = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "exists == false"), object: app.buttons["keyboard.key.h"]
+            predicate: NSPredicate(format: "exists == false"), object: app.buttons[mumlaKeyboardMarker]
         )
         XCTAssertEqual(XCTWaiter.wait(for: [switched], timeout: 5), .completed)
     }
@@ -697,6 +722,64 @@ final class MumlaUITests: XCTestCase {
             app.buttons["keyboard.key.h"].tap()
             assertKeyboardControlsFit(app)
             capture("42-keyboard-landscape-fit", app: app)
+        }
+    }
+
+    func testDictationOnlyKeyboardPreviewHidesLettersAndKeepsInputRow() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--keyboard-preview", "--keyboard-dictation-only", "-AppleLanguages", "(sv)"]
+        app.launch()
+        let record = app.buttons["keyboard.record"]
+        XCTAssertTrue(record.waitForExistence(timeout: 10))
+        for hidden in ["keyboard.key.h", "keyboard.key.å", "keyboard.key.q", "keyboard.shift", "keyboard.layout",
+                       "keyboard.language", "keyboard.autocorrect", "keyboard.suggestion.0"] {
+            XCTAssertFalse(app.buttons[hidden].exists, hidden)
+        }
+        XCTAssertTrue(app.buttons["Next keyboard"].isHittable)
+        assertDictationControlsFit(app)
+        capture("53-keyboard-dictation-only", app: app)
+        record.tap(); record.tap()
+        let insert = app.buttons["keyboard.insert"]
+        XCTAssertTrue(insert.waitForExistence(timeout: 3))
+        assertDictationControlsFit(app)
+        capture("54-keyboard-dictation-only-result", app: app)
+        insert.tap()
+        let output = app.staticTexts["keyboard.output"]
+        XCTAssertEqual(output.label, "Vi ses klockan nio.")
+        app.buttons["keyboard.delete"].tap()
+        XCTAssertEqual(output.label, "Vi ses klockan nio")
+        app.buttons["keyboard.space"].tap()
+        record.tap(); record.tap()
+        XCTAssertTrue(insert.waitForExistence(timeout: 3)); insert.tap()
+        XCTAssertEqual(output.label, "Vi ses klockan nio Vi ses klockan nio.")
+        XCTAssertTrue(app.buttons["keyboard.return"].isHittable)
+        app.buttons["Access"].tap()
+        record.tap()
+        let message = app.staticTexts["keyboard.activationMessage"]
+        XCTAssertTrue(message.waitForExistence(timeout: 3))
+        XCTAssertTrue(message.label.contains("Full åtkomst"))
+        XCTAssertTrue(app.buttons["keyboard.activationClose"].isHittable)
+        capture("55-keyboard-dictation-only-no-access", app: app)
+        app.buttons["keyboard.activationClose"].tap()
+        assertDictationControlsFit(app)
+    }
+
+    private func assertDictationControlsFit(_ app: XCUIApplication) {
+        for identifier in ["keyboard.record", "keyboard.space", "keyboard.delete", "keyboard.return"] {
+            let key = app.buttons[identifier]
+            XCTAssertTrue(key.isHittable, identifier)
+            XCTAssertGreaterThanOrEqual(key.frame.minX, 0, identifier)
+            XCTAssertLessThanOrEqual(key.frame.maxX, app.frame.maxX, identifier)
+            XCTAssertLessThanOrEqual(key.frame.maxY, app.frame.maxY, identifier)
+        }
+        let space = app.buttons["keyboard.space"], delete = app.buttons["keyboard.delete"], enter = app.buttons["keyboard.return"]
+        XCTAssertFalse(space.frame.intersects(enter.frame))
+        XCTAssertFalse(space.frame.intersects(delete.frame))
+        XCTAssertLessThanOrEqual(app.buttons["keyboard.record"].frame.maxY, space.frame.minY)
+        if app.buttons["keyboard.insert"].exists {
+            XCTAssertTrue(app.buttons["keyboard.insert"].isHittable)
+            XCTAssertTrue(app.buttons["keyboard.keep"].isHittable)
+            XCTAssertLessThanOrEqual(app.buttons["keyboard.keep"].frame.maxY, space.frame.minY)
         }
     }
 

@@ -96,8 +96,9 @@ a contribution.
 ## iOS Keyboard
 
 Add Mumla in Settings > General > Keyboard > Keyboards. Full Access is required
-for **local App Group communication**, not cloud transcription; normal typing
-works without it. Download the model, explicitly start a 15-minute session in
+for **local App Group communication**, not cloud transcription. The keyboard is
+dictation-only: there are no letter keys, and without Full Access only the next
+keyboard, space, delete and return keys work. Download the model, explicitly start a 15-minute session in
 Mumla, return to your writing app, and select Mumla with the globe key.
 
 The containing app owns the microphone and transcription; the keyboard inserts
