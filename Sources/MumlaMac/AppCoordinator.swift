@@ -54,8 +54,20 @@ final class AppCoordinator: ObservableObject {
     lazy var meetings: MeetingCoordinator = {
         let result = MeetingCoordinator(directory: historyStore.directory, modelDirectory: { [weak self] in self?.modelDirectory })
         result.microphoneUID = { [weak self] in
-            self?.refreshInputDevices()
-            return self?.connectedPinnedInputDeviceUID()
+            guard let self else { return nil }
+            self.refreshInputDevices()
+            if let route = self.meetingMicrophoneRoute { return route.inputUID }
+            return self.connectedPinnedInputDeviceUID()
+        }
+        result.prepareMicrophone = { [weak self] in
+            guard let self, let microphoneRoute = self.microphoneRoute else { return }
+            self.refreshInputDevices()
+            self.meetingMicrophoneRoute = await microphoneRoute.begin(pinnedUID: self.connectedPinnedInputDeviceUID())
+        }
+        result.releaseMicrophone = { [weak self] in
+            guard let self, self.meetingMicrophoneRoute != nil else { return }
+            self.meetingMicrophoneRoute = nil
+            self.microphoneRoute?.end()
         }
         result.canStart = { [weak self] in
             guard let self else { return false }
@@ -141,6 +153,10 @@ final class AppCoordinator: ObservableObject {
     private var insertionTarget: FocusedTextTargetSnapshot?
     private var inputDeviceObserver: AnyObject?
     private let inputDeviceProvider: () -> [AudioInputDevice]
+    /// Stereo HFP and microphone fallback. Nil keeps the plain pinned-or-default behaviour (tests, fixtures).
+    private let microphoneRoute: MicrophoneRouteCoordinator?
+    private var dictationRouteActive = false
+    private var meetingMicrophoneRoute: MicrophoneRoute?
 
     init(
         recorder: MicrophoneRecorder,
@@ -156,8 +172,10 @@ final class AppCoordinator: ObservableObject {
         dictationFormatter: LocalTranscriptFormatter? = nil,
         appleFormatter: LocalTranscriptFormatter = .apple,
         textPreferences: UserDefaults = .standard,
-        inputDeviceProvider: @escaping () -> [AudioInputDevice] = AudioInputDevices.available
+        inputDeviceProvider: @escaping () -> [AudioInputDevice] = AudioInputDevices.available,
+        microphoneRoute: MicrophoneRouteCoordinator? = nil
     ) {
+        self.microphoneRoute = microphoneRoute
         self.recorder = recorder
         self.transcriber = transcriber
         self.modelInstaller = modelInstaller
@@ -185,8 +203,13 @@ final class AppCoordinator: ObservableObject {
         dictionaryEntries = (try? dictionaryStore.load()) ?? []
         refreshInputDevices()
         inputDeviceObserver = AudioInputDevices.observeChanges { [weak self] in
-            Task { @MainActor in self?.refreshInputDevices() }
+            Task { @MainActor in
+                self?.refreshInputDevices()
+                self?.refreshInstantMic()
+            }
         }
+        microphoneRoute?.recoverAfterUnexpectedExit()
+        refreshInstantMic()
         statusText = modelDirectory == nil ? "Model missing" : "Ready"
 
         if !settings.onboardingCompleted {
@@ -388,6 +411,7 @@ final class AppCoordinator: ObservableObject {
         let audioURL: URL
         do {
             audioURL = try recorder.stop()
+            endDictationRoute()
         } catch {
             showError(error.localizedDescription)
             return
@@ -494,6 +518,7 @@ final class AppCoordinator: ObservableObject {
         if let formattingTask { formattingTask.cancel(); return }
         guard activeMode != nil else { dismissPill(); return }
         recorder.cancel()
+        endDictationRoute()
         activeMode = nil
         elapsedTimer?.invalidate()
         elapsedTimer = nil
@@ -684,12 +709,32 @@ final class AppCoordinator: ObservableObject {
         return AudioInputDevices.match(pinned, in: inputDevices) != nil
     }
 
+    /// Applies the hidden Instant Mic setting while nothing records.
+    func refreshInstantMic() {
+        guard let microphoneRoute, activeMode == nil, !dictationRouteActive, meetingMicrophoneRoute == nil else { return }
+        microphoneRoute.refreshInstantMic(pinnedUID: connectedPinnedInputDeviceUID())
+    }
+
+    /// Restores the AirPods format after dictation. Safe to call more than once.
+    private func endDictationRoute() {
+        guard dictationRouteActive else { return }
+        dictationRouteActive = false
+        microphoneRoute?.end()
+    }
+
     func refreshInputDevices() {
         let devices = inputDeviceProvider()
         if devices != inputDevices { inputDevices = devices }
     }
 
     /// UID of the remembered microphone if it's connected now, following it to a new UID if needed.
+    /// Releases Stereo HFP and Instant Mic synchronously at app quit.
+    func releaseMicrophoneRouteForTermination() {
+        dictationRouteActive = false
+        meetingMicrophoneRoute = nil
+        microphoneRoute?.releaseSynchronously()
+    }
+
     private func connectedPinnedInputDeviceUID() -> String? {
         guard let pinned = settings.pinnedInputDevice else { return nil }
         // The device-list observer maintains this cache; the recorder revalidates the UID at start.
@@ -991,6 +1036,14 @@ final class AppCoordinator: ObservableObject {
         insertionTarget = focus.target
         let permission = await recorder.microphonePermissionGranted()
         guard pendingStartID == startID else { return }
+        var recordingUID = connectedPinnedInputDeviceUID()
+        if permission, let microphoneRoute {
+            // Switch supported AirPods to Stereo HFP before capture, or pick the built-in microphone.
+            let route = await microphoneRoute.begin(pinnedUID: recordingUID)
+            dictationRouteActive = true
+            guard pendingStartID == startID else { endDictationRoute(); return }
+            recordingUID = route.inputUID
+        }
         pendingStartID = nil
         guard permission else {
             pillState = .message("Microphone permission needed")
@@ -1000,7 +1053,10 @@ final class AppCoordinator: ObservableObject {
         }
 
         do {
-            _ = try recorder.start(inputDeviceUID: connectedPinnedInputDeviceUID())
+            _ = try recorder.start(inputDeviceUID: recordingUID)
+            if recorder.lastStartUsedFallbackInput {
+                statusText = mText("Vald mikrofon startade inte, en annan används", "Selected microphone failed, using another")
+            }
             let elapsed = startup.duration(to: .now).components
             lastRecordingStartupMilliseconds = Double(elapsed.seconds) * 1_000 + Double(elapsed.attoseconds) / 1e15
             activeDJIMicReceiverID = djiReceiverID
@@ -1032,6 +1088,7 @@ final class AppCoordinator: ObservableObject {
 
     private func showError(_ message: String) {
         recorder.cancel()
+        endDictationRoute()
         pendingStartID = nil
         activeMode = nil
         elapsedTimer?.invalidate()
