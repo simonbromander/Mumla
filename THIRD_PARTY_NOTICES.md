@@ -69,6 +69,16 @@ system model, supplied separately by the operating system on eligible devices.
   [full license and external notices](Sources/MumlaUI/Resources/Sparkle-LICENSE.txt),
   including MIT, BSD, and other component terms.
 
+## AirPods Stereo HFP
+
+The Mac app's Stereo HFP switching and optional Instant Mic are adapted from
+[Airband](https://github.com/kaedendev/airband), Copyright (c) 2026 Kaeden Murphy,
+under the MIT license. The adapted code lives in
+`Sources/MumlaAudio/BluetoothStereoHFP.swift`, `Sources/MumlaAudio/InputKeeper.swift`,
+and `Sources/MumlaAudio/MicrophoneRouteCoordinator.swift`, with the notice in each
+file header. The [full license](Sources/MumlaUI/Resources/Airband-LICENSE.txt) is
+also shown under About > Licenses on the Mac.
+
 Dependency versions are recorded in `Package.resolved` and the Xcode workspace's
 resolved file. FluidAudio distributes additional notices/resources, retained in
 the app's About > Licenses surface:

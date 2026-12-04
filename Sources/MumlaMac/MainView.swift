@@ -476,6 +476,23 @@ struct MainView: View {
                         }
                     }
                 }
+                settingRow("Instant Mic (AirPods)", symbol: "airpods") {
+                    VStack(alignment: .trailing, spacing: 8) {
+                        Toggle("Instant Mic (AirPods)", isOn: Binding(
+                            get: { coordinator.settings.instantMicEnabled },
+                            set: { coordinator.setInstantMicEnabled($0) }
+                        ))
+                        .toggleStyle(MumlaSwitchStyle(showsLabel: false))
+                        .disabled(!coordinator.isInstantMicSupported)
+                        .accessibilityIdentifier("settings.instant-mic")
+                        Text(coordinator.isInstantMicSupported
+                             ? mText("Håller AirPods-mikrofonen varm så att dikteringen startar snabbare. Drar lite batteri och kräver AirPods med stöd för Stereo HFP.",
+                                     "Keeps the AirPods mic warm so dictation starts faster. Uses a little battery and needs AirPods with Stereo HFP support.")
+                             : mText("Kräver macOS 26 eller senare på en Mac med Apple-chip.",
+                                     "Requires macOS 26 or later on a Mac with Apple silicon."))
+                            .mumlaFont(size: 11).foregroundStyle(palette.secondary)
+                    }.multilineTextAlignment(.trailing).frame(maxWidth: 280, alignment: .trailing)
+                }
                 settingRow(mText("Hjälpmedel", "Accessibility"), symbol: "hand.point.up.left") {
                     Button { coordinator.requestAccessibilityPermission() } label: {
                         Label(AccessibilityPermission.isTrusted ? mText("Tillåtet", "Allowed") : mText("Öppna inställningar", "Open Settings"), systemImage: "arrow.up.right").padding(12)

@@ -11,6 +11,8 @@ public final class MicrophoneRecorder: NSObject, @unchecked Sendable {
     #if os(macOS)
     private var deviceCapture: DeviceInputCapture?
     #endif
+    /// True when the last `start` was asked for a specific device but recorded from another input.
+    public private(set) var lastStartUsedFallbackInput = false
 
     private static var fileSettings: [String: Any] { [
         AVFormatIDKey: kAudioFormatLinearPCM,
@@ -39,7 +41,8 @@ public final class MicrophoneRecorder: NSObject, @unchecked Sendable {
     }
 
     /// Starts recording. On macOS, a connected `inputDeviceUID` is used regardless of the
-    /// system default input; otherwise the system default is used.
+    /// system default input. If it can't start, or none is given, a Bluetooth system default is
+    /// passed over for the built-in microphone so recording never moves to AirPods silently.
     public func start(inputDeviceUID: String? = nil) throws -> URL {
         if let recorder, recorder.isRecording {
             throw MicrophoneRecorderError.alreadyRecording
@@ -55,16 +58,24 @@ public final class MicrophoneRecorder: NSObject, @unchecked Sendable {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
 
         let url = directory.appendingPathComponent("\(UUID().uuidString).wav")
+        lastStartUsedFallbackInput = false
         #if os(macOS)
-        if let inputDeviceUID, let deviceID = AudioInputDevices.deviceID(forUID: inputDeviceUID) {
+        let hardware = CoreAudioBluetoothHardware.shared
+        let requested = inputDeviceUID.flatMap(AudioInputDevices.deviceID(forUID:))
+        let defaultIsBluetooth = hardware.defaultInputDevice().map(hardware.isBluetooth) ?? false
+        let candidates = MicrophoneFallbackCandidate.order(requested: requested, defaultInputIsBluetooth: defaultIsBluetooth,
+                                                           builtIn: defaultIsBluetooth ? hardware.builtInInputDevice() : nil)
+        for case .device(let deviceID) in candidates {
             do {
                 try startDeviceCapture(deviceID: deviceID, url: url)
+                lastStartUsedFallbackInput = inputDeviceUID != nil && deviceID != requested
                 self.outputURL = url
                 return url
             } catch {
-                // The pinned device couldn't start (busy, just disconnected); use the system default.
+                // Busy or just disconnected; try the next candidate.
             }
         }
+        lastStartUsedFallbackInput = inputDeviceUID != nil
         #endif
 
         let recorder = try AVAudioRecorder(url: url, settings: Self.fileSettings)

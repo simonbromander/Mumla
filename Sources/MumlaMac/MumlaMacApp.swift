@@ -64,7 +64,8 @@ final class MumlaMacApp: NSObject, NSApplicationDelegate {
             settingsStore: AppSettingsStore(directory: storageDirectory),
             modelDirectory: modelDirectory,
             textModel: QwenTextModel(directory: storageDirectory.appendingPathComponent(
-                "Models/Qwen3.5-4B/\(QwenModelArtifact.revision)", isDirectory: true))
+                "Models/Qwen3.5-4B/\(QwenModelArtifact.revision)", isDirectory: true)),
+            microphoneRoute: MicrophoneRouteCoordinator()
         )
         pillWindowController = PillWindowController(coordinator: coordinator)
         meetingPromptController = MeetingPromptWindowController(detection: coordinator.meetingDetection)
@@ -194,6 +195,7 @@ final class MumlaMacApp: NSObject, NSApplicationDelegate {
         djiMicMonitor?.stop()
         coordinator?.meetingDetection.stop()
         meetingPromptController?.hide()
+        coordinator?.releaseMicrophoneRouteForTermination()
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {

@@ -31,6 +31,9 @@ final class MeetingCoordinator: ObservableObject {
     let store: MeetingStore
     let speakerModel: MeetingSpeakerModel
     var microphoneUID: () -> String? = { nil }
+    /// Runs before capture starts, for example to switch AirPods to Stereo HFP. Paired with `releaseMicrophone`.
+    var prepareMicrophone: () async -> Void = {}
+    var releaseMicrophone: () -> Void = {}
     var canStart: () -> Bool = { true }
     var canProcess: () -> Bool = { true }
     var onActivityChanged: ((Bool, Bool) -> Void)?
@@ -178,6 +181,8 @@ final class MeetingCoordinator: ObservableObject {
         guard sourcePID == 0 || source != nil else {
             error = mText("Den valda appen är inte längre tillgänglig. Välj ljudkälla igen.", "The selected app is no longer available. Choose the audio source again."); return
         }
+        await prepareMicrophone()
+        guard startGeneration == generation else { releaseMicrophone(); return }
         let record = MeetingRecord(title: title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             ? mText("Möte", "Meeting") + " " + Date().formatted(date: .abbreviated, time: .shortened) : String(title.prefix(200)),
             sourceName: sourceName, microphoneOnly: source == nil)
@@ -198,7 +203,7 @@ final class MeetingCoordinator: ObservableObject {
             }
             reload(); startTimer(); publishActivity()
         } catch {
-            captureGeneration = UUID(); capture.stop(); activeID = nil; selectedSource = nil
+            captureGeneration = UUID(); capture.stop(); releaseMicrophone(); activeID = nil; selectedSource = nil
             liveIDs.remove(record.id)
             _ = try? store.update(record.id) { $0.capture = .interrupted; $0.interruptionReason = .captureFailure }
             // Roll back only this empty attempt. Unknown files can contain recoverable audio.
@@ -263,7 +268,7 @@ final class MeetingCoordinator: ObservableObject {
         startGeneration = UUID(); isStarting = false
         guard let id = activeID else { publishActivity(); return }
         captureGeneration = UUID()
-        capture.stop(); timer?.invalidate(); timer = nil
+        capture.stop(); releaseMicrophone(); timer?.invalidate(); timer = nil
         elapsed = max(elapsed, ProcessInfo.processInfo.systemUptime - startedAt)
         do { _ = try store.update(id) {
             $0.capture = interrupted ? .interrupted : .saved; $0.duration = max($0.duration, elapsed)
