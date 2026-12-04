@@ -29,6 +29,8 @@ public struct MumlaKeyboardView: View {
     public var onTypingLanguage: () -> Void
     public var onCorrection: () -> Void
     public var onCursorMove: (Int) -> Void
+    /// Dictation-only surface: the recorder plus a minimal input row, no letter keys.
+    public var dictationOnly: Bool
     @State private var layout = MumlaKeyboardLayout.letters
     @State private var shift = MumlaKeyboardShift()
     @State private var deleteTask: Task<Void, Never>?
@@ -50,7 +52,7 @@ public struct MumlaKeyboardView: View {
                 onSuggestion: @escaping (KeyboardTypingSuggestion) -> Void = { _ in },
                 onTypingLanguage: @escaping () -> Void = {}, onCorrection: @escaping () -> Void = {},
                 onCursorMove: @escaping (Int) -> Void = { _ in },
-                pendingAction: KeyboardSessionCommand.Action? = nil) {
+                pendingAction: KeyboardSessionCommand.Action? = nil, dictationOnly: Bool = false) {
         self.snapshot = snapshot; self.fullAccess = fullAccess; self.pending = pending
         self.pendingAction = pendingAction
         self.preview = preview; self.notice = notice; self.samples = samples; self.nextKeyboard = nextKeyboard
@@ -60,12 +62,12 @@ public struct MumlaKeyboardView: View {
         self.typingLanguage = typingLanguage; self.correctionEnabled = correctionEnabled
         self.correctionAvailable = correctionAvailable
         self.onSuggestion = onSuggestion; self.onTypingLanguage = onTypingLanguage; self.onCorrection = onCorrection
-        self.onCursorMove = onCursorMove
+        self.onCursorMove = onCursorMove; self.dictationOnly = dictationOnly
     }
 
     public var body: some View {
         GeometryReader { geometry in
-            let compact = geometry.size.height < 320
+            let compact = geometry.size.height < (dictationOnly ? 200 : 320)
             let gap: CGFloat = geometry.size.width < 350 ? 3 : 5
             VStack(spacing: compact ? 5 : 8) {
                 HStack(spacing: 8) {
@@ -79,7 +81,7 @@ public struct MumlaKeyboardView: View {
                             else if recording { Image(systemName: "stop.fill") }
                             else if snapshot.phase == .failed && snapshot.canRetry { Image(systemName: "arrow.clockwise") }
                             else { Image(systemName: "mic.fill") }
-                        }.font(.system(size: compact ? 17 : 21, weight: .medium))
+                        }.font(.system(size: dictationOnly ? (compact ? 21 : 26) : (compact ? 17 : 21), weight: .medium))
                             .padding(.top, compact ? 8 : 6)
                             .foregroundStyle(recording ? palette.recording : palette.accent)
                             .transaction { $0.animation = nil }
@@ -87,7 +89,7 @@ public struct MumlaKeyboardView: View {
                     .buttonStyle(MumlaStereoKeyStyle(isLatched: recording, height: compact ? 48 : 60) { pressed in
                         if pressed { MumlaFeedback.press() }
                     })
-                    .frame(width: compact ? 48 : 54)
+                    .frame(width: dictationOnly ? (compact ? 72 : 96) : (compact ? 48 : 54))
                     .disabled(fullAccess && active && (pending || ![.ready, .recording, .failed].contains(snapshot.phase)))
                     .accessibilityLabel(!fullAccess || !active ? mText("Aktivera diktering", "Enable dictation") : recording ? mText("Stoppa diktering", "Stop dictation") : snapshot.phase == .failed && snapshot.canRetry ? mText("Försök igen", "Retry dictation") : mText("Spela in diktering", "Record dictation"))
                     .accessibilityIdentifier("keyboard.record")
@@ -102,7 +104,7 @@ public struct MumlaKeyboardView: View {
                 if showActivationRequirement {
                     activationRequirement(compact: compact)
                 } else {
-                    suggestionStrip(compact: compact)
+                    if !dictationOnly { suggestionStrip(compact: compact) }
                     if let preview, !preview.isEmpty {
                         HStack(spacing: 8) {
                             Text(preview).mumlaFont(size: 12).lineLimit(1)
@@ -114,93 +116,10 @@ public struct MumlaKeyboardView: View {
                                 .disabled(pending).accessibilityIdentifier("keyboard.keep")
                         }.frame(height: 36)
                     }
-                    ForEach(Array(layout.rows.enumerated()), id: \.offset) { index, row in
-                        HStack(spacing: gap) {
-                            if index == 2 {
-                                Button {
-                                    accentKey = nil
-                                    if layout == .letters { shift.tap(at: Date().timeIntervalSinceReferenceDate) }
-                                    else { layout = layout == .numbers ? .symbols : .numbers }
-                                } label: {
-                                    Group {
-                                        if layout == .letters { Image(systemName: shift.locked ? "capslock.fill" : shift.uppercase ? "shift.fill" : "shift") }
-                                        else { Text(layout == .numbers ? "#+=" : "123") }
-                                    }.mumlaFont(size: 16, weight: .medium)
-                                        .frame(width: geometry.size.width < 350 ? 38 : 44, height: compact ? 34 : 42)
-                                }.buttonStyle(MumlaKeyStyle(radius: 5))
-                                    .accessibilityLabel(layout == .letters ? mText("Skift", "Shift") : mText("Fler symboler", "More symbols"))
-                                    .accessibilityValue(shift.locked ? mText("Skiftlås", "Caps lock") : shift.uppercase ? mText("På", "On") : mText("Av", "Off"))
-                                    .accessibilityIdentifier("keyboard.shift")
-                            }
-                            ForEach(row, id: \.self) { key in
-                                let output = layout == .letters && shift.uppercase ? key.uppercased() : key
-                                Button {
-                                    if accentKey == output { return }
-                                    accentKey = nil
-                                    shift.didType(); onKey(output)
-                                } label: {
-                                    Text(output).mumlaFont(size: 17, weight: .medium)
-                                        .frame(maxWidth: .infinity).frame(height: compact ? 34 : 42)
-                                }.buttonStyle(MumlaKeyStyle(radius: 5))
-                                    .simultaneousGesture(LongPressGesture(minimumDuration: 0.35).onEnded { _ in
-                                        guard !KeyboardAccents.alternatives(for: output).isEmpty else { return }
-                                        accentKey = output; MumlaFeedback.press()
-                                    })
-                                    .accessibilityAction(named: mText("Accenter", "Accents")) {
-                                        if !KeyboardAccents.alternatives(for: output).isEmpty { accentKey = output }
-                                    }
-                                    .accessibilityIdentifier("keyboard.key.\(key)")
-                            }
-                            if index == 2 { deleteKey(compact: compact, width: geometry.size.width < 350 ? 38 : 44) }
-                        }
-                    }
-                    HStack(spacing: gap) {
-                        Button {
-                            layout = layout == .letters ? .numbers : .letters
-                            accentKey = nil; shift.reset(); shift.updateAutomatic(automaticUppercase)
-                        } label: {
-                            Text(layout == .letters ? "123" : "ABC").mumlaFont(size: 13, weight: .medium)
-                                .frame(width: 42, height: compact ? 34 : 42)
-                        }.buttonStyle(MumlaKeyStyle(radius: 5)).accessibilityIdentifier("keyboard.layout")
-                        nextKeyboard.frame(width: 38, height: compact ? 34 : 42).mumlaSurface(radius: 5)
-                        Button {
-                            guard !suppressSpace else { return }
-                            accentKey = nil; onKey(" ")
-                        } label: {
-                            Group {
-                                if movingCursor { Image(systemName: "arrow.left.and.right") }
-                                else { Text("mumla") }
-                            }.mumlaFont(size: 13, weight: .medium)
-                                .foregroundStyle(palette.secondary).frame(maxWidth: .infinity).frame(height: compact ? 34 : 42)
-                        }.buttonStyle(MumlaKeyStyle(radius: 5))
-                            .simultaneousGesture(LongPressGesture(minimumDuration: 0.3).sequenced(before: DragGesture(minimumDistance: 0))
-                                .onChanged { value in
-                                    if case .second(true, let drag) = value {
-                                        if !movingCursor { movingCursor = true; suppressSpace = true; cursorDrag.reset(); MumlaFeedback.press() }
-                                        if let drag {
-                                            let offset = cursorDrag.move(translation: drag.translation.width)
-                                            if offset != 0 { onCursorMove(offset) }
-                                        }
-                                    }
-                                }.onEnded { _ in
-                                    movingCursor = false; cursorDrag.reset()
-                                    Task { @MainActor in
-                                        try? await Task.sleep(for: .milliseconds(100))
-                                        suppressSpace = false
-                                    }
-                                })
-                            .accessibilityLabel(mText("Mellanslag", "Space"))
-                            .accessibilityAction(named: mText("Flytta markören åt vänster", "Move cursor left")) { onCursorMove(-1) }
-                            .accessibilityAction(named: mText("Flytta markören åt höger", "Move cursor right")) { onCursorMove(1) }
-                            .accessibilityIdentifier("keyboard.space")
-                        Button { accentKey = nil; onKey(".") } label: {
-                            Text(".").mumlaFont(size: 18).frame(width: 30, height: compact ? 34 : 42)
-                        }.buttonStyle(MumlaKeyStyle(radius: 5)).accessibilityLabel(mText("Punkt", "Period"))
-                        Button { accentKey = nil; onReturn() } label: {
-                            Text(returnTitle).mumlaFont(size: 13, weight: .medium)
-                                .lineLimit(1).minimumScaleFactor(0.7).frame(width: 54, height: compact ? 34 : 42)
-                        }.buttonStyle(MumlaKeyStyle(radius: 5)).accessibilityLabel(returnTitle == "↵" ? mText("Retur", "Return") : returnTitle)
-                            .accessibilityIdentifier("keyboard.return")
+                    if dictationOnly {
+                        dictationRow(compact: compact, gap: gap)
+                    } else {
+                        typingKeys(width: geometry.size.width, compact: compact, gap: gap)
                     }
                 }
             }
@@ -220,6 +139,116 @@ public struct MumlaKeyboardView: View {
             deleteTask?.cancel(); deleteTask = nil; showActivationRequirement = false
             accentKey = nil; movingCursor = false; suppressSpace = false; cursorDrag.reset()
         }
+    }
+
+    @ViewBuilder private func typingKeys(width: CGFloat, compact: Bool, gap: CGFloat) -> some View {
+        ForEach(Array(layout.rows.enumerated()), id: \.offset) { index, row in
+            HStack(spacing: gap) {
+                if index == 2 {
+                    Button {
+                        accentKey = nil
+                        if layout == .letters { shift.tap(at: Date().timeIntervalSinceReferenceDate) }
+                        else { layout = layout == .numbers ? .symbols : .numbers }
+                    } label: {
+                        Group {
+                            if layout == .letters { Image(systemName: shift.locked ? "capslock.fill" : shift.uppercase ? "shift.fill" : "shift") }
+                            else { Text(layout == .numbers ? "#+=" : "123") }
+                        }.mumlaFont(size: 16, weight: .medium)
+                            .frame(width: width < 350 ? 38 : 44, height: compact ? 34 : 42)
+                    }.buttonStyle(MumlaKeyStyle(radius: 5))
+                        .accessibilityLabel(layout == .letters ? mText("Skift", "Shift") : mText("Fler symboler", "More symbols"))
+                        .accessibilityValue(shift.locked ? mText("Skiftlås", "Caps lock") : shift.uppercase ? mText("På", "On") : mText("Av", "Off"))
+                        .accessibilityIdentifier("keyboard.shift")
+                }
+                ForEach(row, id: \.self) { key in
+                    let output = layout == .letters && shift.uppercase ? key.uppercased() : key
+                    Button {
+                        if accentKey == output { return }
+                        accentKey = nil
+                        shift.didType(); onKey(output)
+                    } label: {
+                        Text(output).mumlaFont(size: 17, weight: .medium)
+                            .frame(maxWidth: .infinity).frame(height: compact ? 34 : 42)
+                    }.buttonStyle(MumlaKeyStyle(radius: 5))
+                        .simultaneousGesture(LongPressGesture(minimumDuration: 0.35).onEnded { _ in
+                            guard !KeyboardAccents.alternatives(for: output).isEmpty else { return }
+                            accentKey = output; MumlaFeedback.press()
+                        })
+                        .accessibilityAction(named: mText("Accenter", "Accents")) {
+                            if !KeyboardAccents.alternatives(for: output).isEmpty { accentKey = output }
+                        }
+                        .accessibilityIdentifier("keyboard.key.\(key)")
+                }
+                if index == 2 { deleteKey(compact: compact, width: width < 350 ? 38 : 44) }
+            }
+        }
+        HStack(spacing: gap) {
+            Button {
+                layout = layout == .letters ? .numbers : .letters
+                accentKey = nil; shift.reset(); shift.updateAutomatic(automaticUppercase)
+            } label: {
+                Text(layout == .letters ? "123" : "ABC").mumlaFont(size: 13, weight: .medium)
+                    .frame(width: 42, height: compact ? 34 : 42)
+            }.buttonStyle(MumlaKeyStyle(radius: 5)).accessibilityIdentifier("keyboard.layout")
+            nextKeyboard.frame(width: 38, height: compact ? 34 : 42).mumlaSurface(radius: 5)
+            spaceKey(compact: compact)
+            Button { accentKey = nil; onKey(".") } label: {
+                Text(".").mumlaFont(size: 18).frame(width: 30, height: compact ? 34 : 42)
+            }.buttonStyle(MumlaKeyStyle(radius: 5)).accessibilityLabel(mText("Punkt", "Period"))
+            returnKey(compact: compact)
+        }
+    }
+
+    /// Without letters the keyboard still provides input without Full Access (guideline 4.4.1):
+    /// next keyboard, space, delete and return.
+    private func dictationRow(compact: Bool, gap: CGFloat) -> some View {
+        HStack(spacing: gap) {
+            nextKeyboard.frame(width: 44, height: compact ? 34 : 42).mumlaSurface(radius: 5)
+            spaceKey(compact: compact)
+            deleteKey(compact: compact, width: 56)
+            returnKey(compact: compact)
+        }
+    }
+
+    private func spaceKey(compact: Bool) -> some View {
+        Button {
+            guard !suppressSpace else { return }
+            accentKey = nil; onKey(" ")
+        } label: {
+            Group {
+                if movingCursor { Image(systemName: "arrow.left.and.right") }
+                else { Text("mumla") }
+            }.mumlaFont(size: 13, weight: .medium)
+                .foregroundStyle(palette.secondary).frame(maxWidth: .infinity).frame(height: compact ? 34 : 42)
+        }.buttonStyle(MumlaKeyStyle(radius: 5))
+            .simultaneousGesture(LongPressGesture(minimumDuration: 0.3).sequenced(before: DragGesture(minimumDistance: 0))
+                .onChanged { value in
+                    if case .second(true, let drag) = value {
+                        if !movingCursor { movingCursor = true; suppressSpace = true; cursorDrag.reset(); MumlaFeedback.press() }
+                        if let drag {
+                            let offset = cursorDrag.move(translation: drag.translation.width)
+                            if offset != 0 { onCursorMove(offset) }
+                        }
+                    }
+                }.onEnded { _ in
+                    movingCursor = false; cursorDrag.reset()
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .milliseconds(100))
+                        suppressSpace = false
+                    }
+                })
+            .accessibilityLabel(mText("Mellanslag", "Space"))
+            .accessibilityAction(named: mText("Flytta markören åt vänster", "Move cursor left")) { onCursorMove(-1) }
+            .accessibilityAction(named: mText("Flytta markören åt höger", "Move cursor right")) { onCursorMove(1) }
+            .accessibilityIdentifier("keyboard.space")
+    }
+
+    private func returnKey(compact: Bool) -> some View {
+        Button { accentKey = nil; onReturn() } label: {
+            Text(returnTitle).mumlaFont(size: 13, weight: .medium)
+                .lineLimit(1).minimumScaleFactor(0.7).frame(width: 54, height: compact ? 34 : 42)
+        }.buttonStyle(MumlaKeyStyle(radius: 5)).accessibilityLabel(returnTitle == "↵" ? mText("Retur", "Return") : returnTitle)
+            .accessibilityIdentifier("keyboard.return")
     }
 
     private func suggestionStrip(compact: Bool) -> some View {
@@ -277,7 +306,9 @@ public struct MumlaKeyboardView: View {
                    mText("Öppna Mumla, tryck på tangentbordsikonen och välj Starta session. Eller använd Mumlas widget eller genväg. Gå sedan tillbaka hit.", "Open Mumla, tap the keyboard icon and choose Start session. Or use Mumla's widget or shortcut. Then return here.")]
                     .compactMap { $0 }.joined(separator: "\n\n"))
                 .mumlaFont(size: compact ? 11 : 13)
-                .fixedSize(horizontal: false, vertical: true)
+                // The lower dictation-only surface scales the help text instead of pushing the globe out.
+                .fixedSize(horizontal: false, vertical: !dictationOnly)
+                .minimumScaleFactor(dictationOnly ? 0.7 : 1)
                 .accessibilityIdentifier("keyboard.activationMessage")
             Spacer(minLength: 0)
             HStack {
@@ -285,7 +316,7 @@ public struct MumlaKeyboardView: View {
                 Spacer()
                 tool("xmark", label: mText("Stäng", "Close")) { showActivationRequirement = false }
                     .accessibilityIdentifier("keyboard.activationClose")
-            }
+            }.layoutPriority(dictationOnly ? 1 : 0)
         }.padding(12).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .mumlaRecess(radius: 7)
     }

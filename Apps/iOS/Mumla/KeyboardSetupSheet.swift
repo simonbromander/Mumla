@@ -65,7 +65,7 @@ struct KeyboardSetupSheet: View {
                         Text(session.keyboardSnapshot.expiresAt, style: .time)
                             .mumlaFont(.headline).accessibilityLabel(mText("Sessionen slutar", "Session ends"))
                     } else {
-                        Text(mText("Mikrofonen hålls aktiv under vald sessionstid, vilket använder batteri. Låsning eller ett samtal avslutar sessionen. Vanlig textinmatning fungerar även utan Full åtkomst.", "The microphone stays active for the selected duration, using battery. Locking or a call ends the session. Regular typing works without Full Access."))
+                        Text(mText("Mikrofonen hålls aktiv under vald sessionstid, vilket använder batteri. Låsning eller ett samtal avslutar sessionen. Tangentbordet är bara för diktering. Mellanslag, radera och retur fungerar även utan Full åtkomst.", "The microphone stays active for the selected duration, using battery. Locking or a call ends the session. The keyboard is dictation-only. Space, delete and return work without Full Access."))
                             .mumlaFont(.subheadline).foregroundStyle(palette.secondary)
                     }
                     if !session.modelReady {

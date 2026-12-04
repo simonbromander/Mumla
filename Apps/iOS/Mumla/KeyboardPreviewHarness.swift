@@ -15,6 +15,7 @@ struct KeyboardPreviewHarness: View {
     @State private var output = ""
     @State private var preview: String?
     @State private var samples = Array(repeating: 0.0, count: 43)
+    private let dictationOnly = CommandLine.arguments.contains("--keyboard-dictation-only")
     var body: some View {
         VStack(spacing: 16) {
             Text("Mumla keyboard / UI test").mumlaFont(.headline)
@@ -38,8 +39,8 @@ struct KeyboardPreviewHarness: View {
                 }, onCancel: { snapshot.phase = .ready; snapshot.recordingStartedAt = nil; preview = nil },
                 onInsert: { output += preview ?? ""; preview = nil; snapshot.phase = .ready },
                 onEnd: { snapshot = .init() }, onKey: { output += $0 },
-                onDelete: { if !output.isEmpty { output.removeLast() } }, onReturn: { output += "\n" })
-                .frame(height: UIDevice.current.orientation.isLandscape ? (preview == nil ? 266 : 306) : (preview == nil ? 344 : 384))
+                onDelete: { if !output.isEmpty { output.removeLast() } }, onReturn: { output += "\n" }, dictationOnly: dictationOnly)
+                .frame(height: keyboardHeight)
         }
         .padding(.top, 16).background(palette.background)
         .preferredColorScheme(MumlaAppearance(rawValue: snapshot.appearance)?.colorScheme)
@@ -49,6 +50,15 @@ struct KeyboardPreviewHarness: View {
                 do { try await Task.sleep(for: .seconds(1)) } catch { return }
             }
         }
+    }
+}
+
+private extension KeyboardPreviewHarness {
+    // Mirrors KeyboardViewController.updateHeight() for both surfaces.
+    var keyboardHeight: CGFloat {
+        let landscape = UIDevice.current.orientation.isLandscape
+        if dictationOnly { return landscape ? (preview == nil ? 180 : 224) : (preview == nil ? 226 : 270) }
+        return landscape ? (preview == nil ? 266 : 306) : (preview == nil ? 344 : 384)
     }
 }
 
