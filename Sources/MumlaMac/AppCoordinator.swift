@@ -195,6 +195,7 @@ final class AppCoordinator: ObservableObject {
     func bootstrap() {
         meetings.bootstrap()
         settings = (try? settingsStore.load()) ?? .default
+        if Self.migrateLegacyInstantMic(&settings, defaults: textPreferences) { try? settingsStore.save(settings) }
         languageMode = settings.languageMode
         triggerKeyChanged?(settings.triggerKey)
         djiMicButtonEnabledChanged?(settings.djiMicButtonEnabled)
@@ -208,6 +209,7 @@ final class AppCoordinator: ObservableObject {
                 self?.refreshInstantMic()
             }
         }
+        microphoneRoute?.setInstantMicEnabled(settings.instantMicEnabled)
         microphoneRoute?.recoverAfterUnexpectedExit()
         refreshInstantMic()
         statusText = modelDirectory == nil ? "Model missing" : "Ready"
@@ -293,6 +295,32 @@ final class AppCoordinator: ObservableObject {
         case .receiverUnavailable: mText("Mottagaren är upptagen eller otillgänglig", "Receiver busy or unavailable")
         case .helperRunning: mText("Avsluta DJI Mic Mumla", "Quit DJI Mic Mumla")
         }
+    }
+
+    /// Instant Mic needs Stereo HFP: macOS 26 or later on Apple silicon.
+    var isInstantMicSupported: Bool { microphoneRoute?.isPlatformSupported ?? StereoHFPEnvironment.current.isSupported }
+
+    func setInstantMicEnabled(_ enabled: Bool) {
+        guard settings.instantMicEnabled != enabled else { return }
+        var updated = settings
+        updated.instantMicEnabled = enabled
+        do {
+            try settingsStore.save(updated)
+            settings = updated
+            microphoneRoute?.setInstantMicEnabled(enabled)
+            refreshInstantMic()
+        } catch { statusText = "Settings save failed" }
+    }
+
+    /// Moves the former hidden `MumlaInstantMic` default into settings. Returns true when settings changed.
+    static func migrateLegacyInstantMic(_ settings: inout AppSettings, defaults: UserDefaults) -> Bool {
+        let key = MicrophoneRouteCoordinator.legacyInstantMicDefaultsKey
+        guard defaults.object(forKey: key) != nil else { return false }
+        let legacy = defaults.bool(forKey: key)
+        defaults.removeObject(forKey: key)
+        guard legacy, !settings.instantMicEnabled else { return false }
+        settings.instantMicEnabled = true
+        return true
     }
 
     func setDJIMicButtonEnabled(_ enabled: Bool) {

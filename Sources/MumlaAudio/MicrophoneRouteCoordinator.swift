@@ -55,8 +55,8 @@ public struct StereoHFPTiming: Sendable {
 /// Serializes every Stereo HFP transition on one queue, so a release (stop keeper, wait for input IO
 /// to stop, btfo=0, wait for A2DP) always finishes before the next btfo=1.
 public final class MicrophoneRouteCoordinator: @unchecked Sendable {
-    /// Hidden opt-in for Instant Mic. No UI; `defaults write <bundle id> MumlaInstantMic -bool YES`.
-    public static let instantMicDefaultsKey = "MumlaInstantMic"
+    /// Former hidden opt-in for Instant Mic. The app migrates it into `AppSettings.instantMicEnabled`.
+    public static let legacyInstantMicDefaultsKey = "MumlaInstantMic"
     /// Output UID that Mumla switched to Stereo HFP and has not restored yet. Survives a crash.
     public static let engagedOutputDefaultsKey = "MumlaStereoHFPEngagedOutputUID"
 
@@ -73,6 +73,9 @@ public final class MicrophoneRouteCoordinator: @unchecked Sendable {
     private let defaults: UserDefaults
     private let queue = DispatchQueue(label: "com.mumla.microphone-route", qos: .userInitiated)
     private let sleep: (TimeInterval) -> Void
+
+    private let settingLock = NSLock()
+    private var instantMicSetting = false
 
     // Confined to `queue`.
     private var engagement: Engagement?
@@ -91,7 +94,19 @@ public final class MicrophoneRouteCoordinator: @unchecked Sendable {
         }
     }
 
-    public var instantMicEnabled: Bool { defaults.bool(forKey: Self.instantMicDefaultsKey) }
+    /// Instant Mic is off until the app applies the user's setting.
+    public var instantMicEnabled: Bool {
+        settingLock.lock(); defer { settingLock.unlock() }
+        return instantMicSetting
+    }
+
+    /// Takes effect at the next refresh or when the current recording ends.
+    public func setInstantMicEnabled(_ enabled: Bool) {
+        settingLock.lock(); instantMicSetting = enabled; settingLock.unlock()
+    }
+
+    /// Whether this Mac can use Stereo HFP and Instant Mic at all.
+    public var isPlatformSupported: Bool { environment.isSupported }
 
     // MARK: Recording lifecycle
 

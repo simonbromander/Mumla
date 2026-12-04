@@ -16,6 +16,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var useMeetingCalendar: Bool
     /// When set, dictation records from this input device instead of following the system default.
     public var pinnedInputDevice: PinnedInputDevice?
+    /// Mac: keep supported AirPods in Stereo HFP between recordings for a faster microphone start.
+    public var instantMicEnabled: Bool
 
     public init(
         languageMode: LanguageMode = .automatic,
@@ -31,7 +33,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         dictationOverlayStyle: DictationOverlayStyle = .recorder,
         textModelProvider: TextModelProvider = .qwen,
         suggestMeetingRecording: Bool = false,
-        useMeetingCalendar: Bool = false
+        useMeetingCalendar: Bool = false,
+        instantMicEnabled: Bool = false
     ) {
         self.languageMode = languageMode
         self.lastLanguage = lastLanguage
@@ -47,6 +50,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         self.textModelProvider = textModelProvider
         self.suggestMeetingRecording = suggestMeetingRecording
         self.useMeetingCalendar = useMeetingCalendar
+        self.instantMicEnabled = instantMicEnabled
     }
 
     public static let `default` = AppSettings()
@@ -66,6 +70,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         case textModelProvider
         case suggestMeetingRecording
         case useMeetingCalendar
+        case instantMicEnabled
     }
 
     public init(from decoder: Decoder) throws {
@@ -84,6 +89,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         textModelProvider = try container.decodeIfPresent(TextModelProvider.self, forKey: .textModelProvider) ?? .qwen
         suggestMeetingRecording = try container.decodeIfPresent(Bool.self, forKey: .suggestMeetingRecording) ?? false
         useMeetingCalendar = try container.decodeIfPresent(Bool.self, forKey: .useMeetingCalendar) ?? false
+        instantMicEnabled = try container.decodeIfPresent(Bool.self, forKey: .instantMicEnabled) ?? false
     }
 }
 

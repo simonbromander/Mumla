@@ -26,12 +26,12 @@ Murphy); see `THIRD_PARTY_NOTICES.md`.
 
 ## Instant Mic
 
-Off by default, no UI. When enabled, Mumla keeps supported AirPods in Stereo HFP
+Off by default. Turn it on under Settings > Instant Mic (AirPods); the toggle is
+disabled on Macs without Stereo HFP support. The former hidden `MumlaInstantMic`
+default is migrated into settings once and then removed. When enabled, Mumla keeps supported AirPods in Stereo HFP
 with a silent zero-stream IOProc between recordings, so the microphone starts
 faster. It is released when the AirPods disconnect, another microphone is pinned,
 the setting is turned off, or the app quits.
-
-    defaults write <Mumla bundle identifier> MumlaInstantMic -bool YES
 
 ## Verification
 

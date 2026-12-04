@@ -142,8 +142,8 @@ final class MicrophoneRouteTests: XCTestCase {
     func testTerminationReleasesSynchronously() {
         let hardware = FakeBluetoothHardware.airPodsDefault()
         let keeper = FakeKeeper()
-        defaults.set(true, forKey: MicrophoneRouteCoordinator.instantMicDefaultsKey)
         let router = makeRouter(hardware, keeper: keeper)
+        router.setInstantMicEnabled(true)
         _ = router.beginSynchronously(pinnedUID: nil)
         router.releaseSynchronously()
         XCTAssertEqual(hardware.formatWrites, [true, false])
@@ -180,8 +180,8 @@ final class MicrophoneRouteTests: XCTestCase {
     func testInstantMicHoldsWarmAndReleasesWhenDisabledOrDisconnected() {
         let hardware = FakeBluetoothHardware.airPodsDefault()
         let keeper = FakeKeeper()
-        defaults.set(true, forKey: MicrophoneRouteCoordinator.instantMicDefaultsKey)
         let router = makeRouter(hardware, keeper: keeper)
+        router.setInstantMicEnabled(true)
 
         router.refreshInstantMicSynchronously(pinnedUID: nil)
         XCTAssertTrue(keeper.isHolding)
@@ -193,12 +193,12 @@ final class MicrophoneRouteTests: XCTestCase {
         XCTAssertTrue(keeper.isHolding, "Instant Mic keeps Stereo HFP after recording")
         XCTAssertEqual(hardware.formatWrites, [true])
 
-        defaults.set(false, forKey: MicrophoneRouteCoordinator.instantMicDefaultsKey)
+        router.setInstantMicEnabled(false)
         router.refreshInstantMicSynchronously(pinnedUID: nil)
         XCTAssertFalse(keeper.isHolding)
         XCTAssertEqual(hardware.formatWrites, [true, false])
 
-        defaults.set(true, forKey: MicrophoneRouteCoordinator.instantMicDefaultsKey)
+        router.setInstantMicEnabled(true)
         router.refreshInstantMicSynchronously(pinnedUID: nil)
         XCTAssertTrue(keeper.isHolding)
         hardware.alive.remove(FakeBluetoothHardware.output)
@@ -214,8 +214,8 @@ final class MicrophoneRouteTests: XCTestCase {
         let hardware = FakeBluetoothHardware.airPodsDefault()
         hardware.devices["usb"] = FakeBluetoothHardware.usb
         let keeper = FakeKeeper()
-        defaults.set(true, forKey: MicrophoneRouteCoordinator.instantMicDefaultsKey)
         let router = makeRouter(hardware, keeper: keeper)
+        router.setInstantMicEnabled(true)
         router.refreshInstantMicSynchronously(pinnedUID: nil)
         router.refreshInstantMicSynchronously(pinnedUID: "usb")
         XCTAssertFalse(keeper.isHolding)
