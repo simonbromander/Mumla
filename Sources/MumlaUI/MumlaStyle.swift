@@ -488,11 +488,39 @@ public struct MumlaEmptyState: View {
     @MumlaTheme private var palette
     private var symbol: String
     private var title: String
-    public init(_ title: String, symbol: String) { self.title = title; self.symbol = symbol }
+    private var detail: String?
+    public init(_ title: String, symbol: String, detail: String? = nil) { self.title = title; self.symbol = symbol; self.detail = detail }
     public var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: symbol).mumlaFont(size: 17, weight: .light)
-            Text(title).mumlaFont(size: 13)
-        }.foregroundStyle(palette.secondary).frame(maxWidth: .infinity).padding(.vertical, 24)
+        if let detail {
+            VStack(spacing: 10) {
+                Image(systemName: symbol).mumlaFont(size: 24, weight: .light).foregroundStyle(palette.secondary)
+                Text(title).mumlaFont(size: 15, weight: .medium)
+                Text(detail).mumlaFont(size: 13).foregroundStyle(palette.secondary)
+                    .multilineTextAlignment(.center).lineSpacing(3).frame(maxWidth: 380)
+                    .fixedSize(horizontal: false, vertical: true)
+            }.frame(maxWidth: .infinity).padding(.vertical, 32)
+                .accessibilityElement(children: .combine)
+        } else {
+            HStack(spacing: 12) {
+                Image(systemName: symbol).mumlaFont(size: 17, weight: .light)
+                Text(title).mumlaFont(size: 13)
+            }.foregroundStyle(palette.secondary).frame(maxWidth: .infinity).padding(.vertical, 24)
+        }
+    }
+}
+
+/// A small keyboard key, used to show which key to press.
+public struct MumlaKeyCap: View {
+    @MumlaTheme private var palette
+    private let label: String
+    public init(_ label: String) { self.label = label }
+    public var body: some View {
+        Text(label).mumlaFont(size: 11, weight: .semibold).foregroundStyle(palette.ink)
+            .padding(.horizontal, 8).frame(minWidth: 26, minHeight: 24)
+            .background {
+                RoundedRectangle(cornerRadius: 5, style: .continuous).fill(palette.buttonTop)
+                    .shadow(color: .black.opacity(0.25), radius: 0, y: 1.5)
+            }
+            .overlay { RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(.primary.opacity(0.14), lineWidth: 1) }
     }
 }

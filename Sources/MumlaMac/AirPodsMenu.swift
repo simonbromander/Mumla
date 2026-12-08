@@ -69,35 +69,7 @@ final class AirPodsMenu: NSObject {
         return root
     }
 
-    var statusTitle: String {
-        let name = airPods.headsetName ?? "AirPods"
-        switch airPods.status {
-        case .off:
-            return airPods.headsetName == nil ? mText("Av", "Off") : "\(name) · " + mText("vanligt ljud", "normal audio")
-        case .noSupportedHeadset:
-            return mText("Inga AirPods som stöds anslutna", "No supported AirPods connected")
-        case .switching:
-            return "\(name) · " + mText("växlar…", "switching…")
-        case .turningOff:
-            return "\(name) · " + mText("stänger av…", "turning off…")
-        case .highStereo:
-            let mic = airPods.isMicReady ? mText(", mikrofon redo", ", mic ready") : ""
-            return "\(name) · " + mText("48 kHz stereo", "48 kHz stereo") + mic
-        case .lowerQualityStereo(let kilohertz):
-            return "\(name) · \(kilohertz) kHz stereo"
-        case .mono:
-            return "\(name) · " + mText("mono (lägre kvalitet)", "mono (lower quality)")
-        case .waitingForOtherMicApp:
-            return "\(name) · " + mText("väntar på att mikrofonen släpps", "waiting for the mic to be released")
-        case .waitingForAudioPause:
-            return "\(name) · " + mText("pausa ljudet för 48 kHz", "pause audio for 48 kHz")
-        case .paused:
-            return "\(name) · " + mText("pausat, vanligt ljud", "paused, normal audio")
-        case .blockedByAccessory(let names):
-            let list = names.isEmpty ? mText("ett Bluetooth-tillbehör", "a Bluetooth accessory") : names.joined(separator: ", ")
-            return mText("Blockeras av \(list)", "Blocked by \(list)")
-        }
-    }
+    var statusTitle: String { airPods.statusText }
 
     private func item(_ title: String, action: Selector) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
@@ -139,6 +111,38 @@ extension AirPodsAudioMode {
         case .batterySaver:
             return mText("Byter till vanligt ljud 15 minuter efter att mikrofonen använts. Första starten tar cirka 1 sekund.",
                          "Returns to normal audio 15 minutes after mic use. The first start takes about 1 second.")
+        }
+    }
+}
+
+extension AirPodsHighStereo {
+    var statusText: String {
+        let name = headsetName ?? "AirPods"
+        switch status {
+        case .off:
+            return headsetName == nil ? mText("Av", "Off") : "\(name) · " + mText("vanligt ljud", "normal audio")
+        case .noSupportedHeadset:
+            return mText("Inga AirPods som stöds anslutna", "No supported AirPods connected")
+        case .switching:
+            return "\(name) · " + mText("växlar…", "switching…")
+        case .turningOff:
+            return "\(name) · " + mText("stänger av…", "turning off…")
+        case .highStereo:
+            let mic = isMicReady ? mText(", mikrofon redo", ", mic ready") : ""
+            return "\(name) · " + mText("48 kHz stereo", "48 kHz stereo") + mic
+        case .lowerQualityStereo(let kilohertz):
+            return "\(name) · \(kilohertz) kHz stereo"
+        case .mono:
+            return "\(name) · " + mText("mono (lägre kvalitet)", "mono (lower quality)")
+        case .waitingForOtherMicApp:
+            return "\(name) · " + mText("väntar på att mikrofonen släpps", "waiting for the mic to be released")
+        case .waitingForAudioPause:
+            return "\(name) · " + mText("pausa ljudet för 48 kHz", "pause audio for 48 kHz")
+        case .paused:
+            return "\(name) · " + mText("pausat, vanligt ljud", "paused, normal audio")
+        case .blockedByAccessory(let names):
+            let list = names.isEmpty ? mText("ett Bluetooth-tillbehör", "a Bluetooth accessory") : names.joined(separator: ", ")
+            return mText("Blockeras av \(list)", "Blocked by \(list)")
         }
     }
 }

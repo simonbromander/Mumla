@@ -45,6 +45,17 @@ public final class AirPodsHighStereo: ObservableObject {
         sync()
     }
 
+    /// A static instance for design snapshots. It never touches CoreAudio or Bluetooth.
+    public init(previewHeadsetName: String?, status: AirPodsAudioStatus, isEnabled: Bool,
+                mode: AirPodsAudioMode? = .balanced, isMicReady: Bool = false) {
+        controller = AirbandController(previewHeadset: nil, previewState: .off, previewEnabled: isEnabled, previewKeeperHolding: isMicReady)
+        self.status = status
+        self.headsetName = previewHeadsetName
+        self.isEnabled = isEnabled
+        self.mode = mode
+        self.isMicReady = isMicReady
+    }
+
     init(controller: AirbandController) {
         self.controller = controller
         observerID = controller.addStateObserver { [weak self] in self?.sync() }

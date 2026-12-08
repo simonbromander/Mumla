@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import MumlaAirband
 import MumlaUI
 import SwiftUI
 
@@ -9,8 +10,8 @@ final class MainWindowController {
     private var meetingExitPanel: NSWindow?
     private var skinObserver: AnyCancellable?
 
-    init(coordinator: AppCoordinator, updater: MacUpdateController, initialSection: String = "dictate") {
-        let contentView = MainView(coordinator: coordinator, updater: updater, initialSection: initialSection)
+    init(coordinator: AppCoordinator, updater: MacUpdateController, airPods: AirPodsHighStereo? = nil, initialSection: String = "dictate") {
+        let contentView = MainView(coordinator: coordinator, updater: updater, airPods: airPods, initialSection: initialSection)
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 960, height: 760),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],

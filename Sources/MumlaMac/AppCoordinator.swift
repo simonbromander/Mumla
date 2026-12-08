@@ -133,6 +133,10 @@ final class AppCoordinator: ObservableObject {
     private var activeDJIMicReceiverID: UInt64?
     private var pendingDJIMicStart: (id: UUID, receiverID: UInt64)?
     private var recordingStartedAt: Date?
+    #if DEBUG
+    /// Design snapshots show the fully set-up app regardless of this Mac's permissions.
+    var setupSnapshotOverride = false
+    #endif
     /// Recording that started the moment the trigger went down, before the hold was confirmed.
     private var earlyRecording: EarlyRecording?
     private var lastRecordingStartedEarly = false
