@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import MumlaAirband
 import MumlaAudio
 import MumlaCore
 import MumlaFormatting
@@ -17,6 +18,7 @@ final class MumlaMacApp: NSObject, NSApplicationDelegate {
     private var hotkeyMonitor: ControlHotkeyMonitor!
     private var djiMicMonitor: DJIMicButtonMonitor!
     private var updater: MacUpdateController!
+    private var airPods: AirPodsHighStereo?
     private var hotkeyIsSuspended = false
     private var quitConfirmationIsShowing = false
 
@@ -70,7 +72,9 @@ final class MumlaMacApp: NSObject, NSApplicationDelegate {
         meetingPromptController = MeetingPromptWindowController(detection: coordinator.meetingDetection)
         updater = MacUpdateController(coordinator: coordinator)
         mainWindowController = MainWindowController(coordinator: coordinator, updater: updater)
-        statusController = StatusMenuController(coordinator: coordinator, updater: updater)
+        let airPods = AirPodsHighStereo()
+        self.airPods = airPods
+        statusController = StatusMenuController(coordinator: coordinator, updater: updater, airPodsMenu: AirPodsMenu(airPods: airPods))
         hotkeyMonitor = ControlHotkeyMonitor()
         coordinator.triggerKeyChanged = { [weak hotkeyMonitor] key in hotkeyMonitor?.setTriggerKey(key) }
         coordinator.middleMouseButtonEnabledChanged = { [weak hotkeyMonitor] in hotkeyMonitor?.setMiddleButtonEnabled($0) }
@@ -194,6 +198,8 @@ final class MumlaMacApp: NSObject, NSApplicationDelegate {
         djiMicMonitor?.stop()
         coordinator?.meetingDetection.stop()
         meetingPromptController?.hide()
+        // Return AirPods to normal audio so they are not left in call mode after Mumla quits.
+        airPods?.shutdown()
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {

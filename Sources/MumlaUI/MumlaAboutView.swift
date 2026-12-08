@@ -141,7 +141,8 @@ private struct LicenseNotice: Identifiable {
 
     private static var textModelNotices: [LicenseNotice] {
         #if os(macOS)
-        [LicenseNotice(title: "LS-EEND / MIT", file: "LSEEND-LICENSE", ext: "txt"),
+        [LicenseNotice(title: "Airband / MIT", file: "Airband-LICENSE", ext: "txt"),
+         LicenseNotice(title: "LS-EEND / MIT", file: "LSEEND-LICENSE", ext: "txt"),
          LicenseNotice(title: "Qwen / MLX / Tokenizers", file: "Qwen-runtime-notices", ext: "txt")]
         #else
         []

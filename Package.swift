@@ -14,6 +14,7 @@ let package = Package(
         .library(name: "MumlaAudio", targets: ["MumlaAudio"]),
         .library(name: "MumlaUI", targets: ["MumlaUI"]),
         .library(name: "MumlaFormatting", targets: ["MumlaFormatting"]),
+        .library(name: "MumlaAirband", targets: ["MumlaAirband"]),
         .executable(name: "mumla-mac", targets: ["MumlaMac"]),
         .executable(name: "mumla-phase0", targets: ["MumlaPhase0CLI"]),
         .executable(name: "mumla-model-probe", targets: ["MumlaModelProbe"])
@@ -42,11 +43,22 @@ let package = Package(
                 .product(name: "FluidAudio", package: "FluidAudio")
             ]
         ),
+        // AirPods High Stereo engine, vendored from Airband (MIT). See THIRD_PARTY_NOTICES.md.
+        .target(
+            name: "MumlaAirband",
+            swiftSettings: [.swiftLanguageMode(.v5)],
+            linkerSettings: [
+                .linkedFramework("CoreAudio", .when(platforms: [.macOS])),
+                .linkedFramework("AudioToolbox", .when(platforms: [.macOS])),
+                .linkedFramework("IOKit", .when(platforms: [.macOS]))
+            ]
+        ),
         .executableTarget(
             name: "MumlaMac",
             dependencies: [
                 "MumlaCore",
                 "MumlaAudio",
+                "MumlaAirband",
                 "MumlaUI",
                 "MumlaFormatting",
                 .product(name: "Sparkle", package: "Sparkle", condition: .when(platforms: [.macOS]))
@@ -68,6 +80,11 @@ let package = Package(
             "MumlaMac", "MumlaCore", "MumlaAudio", "MumlaUI",
             .product(name: "FluidAudio", package: "FluidAudio")
         ]),
+        .testTarget(
+            name: "MumlaAirbandTests",
+            dependencies: ["MumlaAirband"],
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
         .testTarget(name: "MumlaFormattingTests", dependencies: [
             "MumlaFormatting", "MumlaCore",
             .product(name: "MLX", package: "mlx-swift", condition: .when(platforms: [.macOS]))
