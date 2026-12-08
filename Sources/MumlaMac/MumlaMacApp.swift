@@ -107,6 +107,12 @@ final class MumlaMacApp: NSObject, NSApplicationDelegate {
             NSApplication.shared.terminate(nil)
         }
 
+        hotkeyMonitor.onPrepare = { [weak coordinator] in
+            Task { @MainActor in coordinator?.prepareDictation() }
+        }
+        hotkeyMonitor.onDiscard = { [weak coordinator] in
+            Task { @MainActor in coordinator?.discardEarlyDictation() }
+        }
         hotkeyMonitor.onHoldStarted = { [weak coordinator] in
             Task { @MainActor in
                 await coordinator?.startQuickDictation()
