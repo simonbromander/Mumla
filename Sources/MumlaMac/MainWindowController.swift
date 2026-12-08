@@ -28,6 +28,8 @@ final class MainWindowController {
         window.backgroundColor = .clear
         window.isMovableByWindowBackground = true
         window.center()
+        // Open on the Space the user is on, also over a full-screen app, instead of jumping to another desktop.
+        window.collectionBehavior.insert([.moveToActiveSpace, .fullScreenAuxiliary])
         self.window = window
         applySkin(MumlaSkin.stored())
         skinObserver = NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification, object: UserDefaults.standard)

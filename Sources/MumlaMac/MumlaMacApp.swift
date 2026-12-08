@@ -198,6 +198,12 @@ final class MumlaMacApp: NSObject, NSApplicationDelegate {
         coordinator?.meetingDetection.resume()
     }
 
+    /// Opening Mumla again (Finder, Launchpad, Spotlight) shows the window instead of doing nothing.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        coordinator?.openMainWindow()
+        return false
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         NSWorkspace.shared.notificationCenter.removeObserver(self)
         hotkeyMonitor?.stop()
