@@ -30,6 +30,11 @@ Decision for Mumla: keep the containing-app session. Reasons:
    tricks and adds App Review risk under guideline 4.4.1.
 3. Opening Mumla from the keyboard is also against guideline 4.4.1.
 
+Update after the TestFlight-only decision below: reasons 2 and 3 no longer block
+internal builds. Reason 1 still blocks Pianissimo inside the keyboard. A keyboard
+button that opens Mumla to start the session (as the Raycast and Wispr Flow
+fallbacks do) is now possible; it is not built yet.
+
 The keyboard therefore makes the session state obvious: the large record key
 says "Start a session in Mumla" or "Turn on Full Access" until dictation can
 start, and the help lists the two steps. An in-keyboard engine with Apple's
@@ -46,8 +51,17 @@ https://developer.apple.com/app-store/review/guidelines/#extensions
 
 Surface update: the status display spans the full width. Below it, one large
 record key carries an icon and a plain-language label for each state. Cancel or
-end session sits beside it. The bottom row (globe, space, delete, return) is
-visible in every state, also while the help is open.
+end session sits beside it. The bottom row holds return, and the globe only
+where iOS does not show its own globe below the keyboard
+(`needsInputModeSwitchKey`, false on Face ID iPhones). The row is visible in
+every state, also while the help is open.
+
+Owner decisions, 2026-12-09: the keyboard ships to internal TestFlight only, so
+App Store guideline 4.4.1 does not apply. Space and delete are removed; the owner
+types with Apple's keyboard. `KeyboardDictationSpacing` adds a leading space to
+a dictated result when the text before the cursor does not end with a space,
+a line break or an opening bracket, and the result does not start with closing
+punctuation. Unknown context (`documentContextBeforeInput == nil`) adds nothing.
 
 ## Dictation-Only Surface: 2026-12-04
 
@@ -55,13 +69,13 @@ The shipped keyboard extension is dictation-only. The letter, number and symbol
 rows, shift, layout switch, suggestion strip, typing language and autocorrect
 controls are hidden. What remains: the LCD status and meter, a larger record key,
 cancel/end session, the result preview with insert/keep, and one input row with
-next keyboard (globe), space (with cursor drag), repeating delete and return.
+next keyboard (globe) and return. (Space and delete were removed on 2026-12-09.)
 
 - `MumlaKeyboardView(dictationOnly:)` defaults to `false`; the typing code is kept.
 - The extension sets it through the `MUMLA_DICTATION_ONLY_KEYBOARD` compilation
   condition in `project.yml` (also set for `MumlaUITests`). Removing the flag from
   both targets and regenerating the project restores the full keyboard.
-- In dictation-only mode space, delete and return insert literally through
+- In dictation-only mode return inserts literally through
   `UITextDocumentProxy`; autocorrect never rewrites dictated text, and the
   supplementary lexicon is not loaded.
 - Keyboard height drops to 226/270 pt portrait and 180/224 pt landscape; the
@@ -70,9 +84,9 @@ next keyboard (globe), space (with cursor drag), repeating delete and return.
   owns the microphone and Pianissimo; the extension never opens another app.
 
 App Review: guideline 4.4.1 asks keyboards to provide input functionality and
-to work without Full Access. Without Full Access this surface offers only space,
-delete, return and the globe, so App Store review is a risk. It is intended for
-personal TestFlight use until that risk is accepted or tested.
+to work without Full Access. Without Full Access this surface offers only return
+and the globe, so it would likely fail App Store review. The owner decided on
+2026-12-09 that it ships to internal TestFlight only.
 
 The `--keyboard-dictation-only` launch argument shows the same surface in the
 DEBUG preview harness. Real-extension UI tests follow the compilation condition;

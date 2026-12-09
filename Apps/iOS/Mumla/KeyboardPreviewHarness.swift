@@ -37,9 +37,11 @@ struct KeyboardPreviewHarness: View {
                         samples = (0..<43).map { 0.15 + abs(sin(Double($0) * 0.77)) * 0.65 }
                     }
                 }, onCancel: { snapshot.phase = .ready; snapshot.recordingStartedAt = nil; preview = nil },
-                onInsert: { output += preview ?? ""; preview = nil; snapshot.phase = .ready },
+                onInsert: { output += KeyboardDictationSpacing.insertion(before: output, text: preview ?? ""); preview = nil; snapshot.phase = .ready },
                 onEnd: { snapshot = .init() }, onKey: { output += $0 },
-                onDelete: { if !output.isEmpty { output.removeLast() } }, onReturn: { output += "\n" }, dictationOnly: dictationOnly)
+                onDelete: { if !output.isEmpty { output.removeLast() } }, onReturn: { output += "\n" }, dictationOnly: dictationOnly,
+                // Mirrors a Face ID iPhone, where iOS shows the globe below the keyboard.
+                showsNextKeyboard: !dictationOnly)
                 .frame(height: keyboardHeight)
         }
         .padding(.top, 16).background(palette.background)

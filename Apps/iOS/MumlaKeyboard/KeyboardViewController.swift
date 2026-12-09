@@ -56,6 +56,12 @@ final class KeyboardViewController: UIInputViewController {
         visible = false; client.pause(); typing.deactivate(); lastContext = nil
         super.viewWillDisappear(animated)
     }
+    override func viewWillLayoutSubviews() {
+        super.viewWillLayoutSubviews()
+        // Apple: read needsInputModeSwitchKey here; hide our globe when the system shows one.
+        let needsGlobe = needsInputModeSwitchKey
+        if client.showsGlobe != needsGlobe { client.showsGlobe = needsGlobe }
+    }
     override func viewDidLayoutSubviews() { super.viewDidLayoutSubviews(); updateHeight() }
     override func textDidChange(_ textInput: (any UITextInput)?) {
         super.textDidChange(textInput)
@@ -87,7 +93,9 @@ final class KeyboardViewController: UIInputViewController {
             guard fresh.isAlive(), fresh.sessionID == result.sessionID, fresh.resultID == result.id else { return }
             if try store.claim(result.id) {
                 applyingEdit = true
-                textDocumentProxy.insertText(result.text)
+                // A second dictation must not run into the first: add a space when needed.
+                textDocumentProxy.insertText(KeyboardDictationSpacing.insertion(
+                    before: textDocumentProxy.documentContextBeforeInput, text: result.text))
                 applyingEdit = false
                 typing.reset(); refreshTyping()
                 MumlaFeedback.success()
@@ -199,7 +207,8 @@ private struct KeyboardRoot: View {
                 typing.toggleLanguage(); controller?.primaryLanguage = typing.language
             },
             onCorrection: { typing.toggleCorrection() }, onCursorMove: { controller?.moveCursor($0) },
-            pendingAction: client.pending?.action, dictationOnly: keyboardIsDictationOnly)
+            pendingAction: client.pending?.action, dictationOnly: keyboardIsDictationOnly,
+            showsNextKeyboard: client.showsGlobe)
     }
 }
 
@@ -230,6 +239,8 @@ private final class KeyboardClient: ObservableObject {
     @Published var notice: String?
     @Published var pending: KeyboardSessionCommand?
     @Published var returnTitle = "↵"
+    /// False when iOS shows its own globe below the keyboard (Face ID iPhones).
+    @Published var showsGlobe = true
     var requestID: UUID?
     var store: KeyboardSessionStore?
     var onRefresh: (() -> Void)?
