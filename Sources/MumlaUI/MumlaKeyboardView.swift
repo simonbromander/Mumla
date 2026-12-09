@@ -33,6 +33,9 @@ public struct MumlaKeyboardView: View {
     public var dictationOnly: Bool
     /// False when iOS already shows a globe below the keyboard. Only the dictation row reads it.
     public var showsNextKeyboard: Bool
+    /// Opens Mumla to start the keyboard session. Returns false when Mumla could not be opened;
+    /// the keyboard then shows the written steps instead. Nil keeps the written steps only.
+    public var onStartSession: (() -> Bool)?
     @State private var layout = MumlaKeyboardLayout.letters
     @State private var shift = MumlaKeyboardShift()
     @State private var deleteTask: Task<Void, Never>?
@@ -55,7 +58,7 @@ public struct MumlaKeyboardView: View {
                 onTypingLanguage: @escaping () -> Void = {}, onCorrection: @escaping () -> Void = {},
                 onCursorMove: @escaping (Int) -> Void = { _ in },
                 pendingAction: KeyboardSessionCommand.Action? = nil, dictationOnly: Bool = false,
-                showsNextKeyboard: Bool = true) {
+                showsNextKeyboard: Bool = true, onStartSession: (() -> Bool)? = nil) {
         self.snapshot = snapshot; self.fullAccess = fullAccess; self.pending = pending
         self.pendingAction = pendingAction
         self.preview = preview; self.notice = notice; self.samples = samples; self.nextKeyboard = nextKeyboard
@@ -66,7 +69,7 @@ public struct MumlaKeyboardView: View {
         self.correctionAvailable = correctionAvailable
         self.onSuggestion = onSuggestion; self.onTypingLanguage = onTypingLanguage; self.onCorrection = onCorrection
         self.onCursorMove = onCursorMove; self.dictationOnly = dictationOnly
-        self.showsNextKeyboard = showsNextKeyboard
+        self.showsNextKeyboard = showsNextKeyboard; self.onStartSession = onStartSession
     }
 
     public var body: some View {
@@ -259,15 +262,18 @@ public struct MumlaKeyboardView: View {
     }
 
     private func recordTapped() {
-        if !fullAccess || !active { showActivationRequirement = true }
-        else { onRecord() }
+        if !fullAccess { showActivationRequirement = true }
+        else if !active {
+            // Opening Mumla starts the session; the written steps are the fallback.
+            if onStartSession?() != true { showActivationRequirement = true }
+        } else { onRecord() }
     }
     private var recordDisabled: Bool {
         fullAccess && active && (pending || ![.ready, .recording, .failed].contains(snapshot.phase))
     }
     private var recordSymbol: String {
         if !fullAccess { return "lock.fill" }
-        if !active { return "mic.slash.fill" }
+        if !active { return onStartSession == nil ? "mic.slash.fill" : "arrow.up.forward.app" }
         if pending || snapshot.phase == .transcribing || snapshot.phase == .preparing { return "ellipsis" }
         if recording { return "stop.fill" }
         if snapshot.phase == .failed && snapshot.canRetry { return "arrow.clockwise" }
@@ -276,7 +282,10 @@ public struct MumlaKeyboardView: View {
     }
     private var recordTitle: String {
         if !fullAccess { return mText("Slå på Full åtkomst", "Turn on Full Access") }
-        if !active { return mText("Starta session i Mumla", "Start a session in Mumla") }
+        if !active {
+            return onStartSession == nil ? mText("Starta session i Mumla", "Start a session in Mumla")
+                : mText("Öppna Mumla och starta", "Open Mumla to start")
+        }
         if pending, pendingAction == .start { return mText("Startar mikrofonen …", "Starting microphone …") }
         if pending { return mText("Väntar på Mumla …", "Waiting for Mumla …") }
         if recording { return mText("Tryck för att sluta", "Tap to stop") }
@@ -289,7 +298,8 @@ public struct MumlaKeyboardView: View {
         }
     }
     private var recordAccessibilityLabel: String {
-        if !fullAccess || !active { return mText("Aktivera diktering", "Enable dictation") }
+        if !fullAccess { return mText("Aktivera diktering", "Enable dictation") }
+        if !active { return onStartSession == nil ? mText("Aktivera diktering", "Enable dictation") : mText("Öppna Mumla och starta session", "Open Mumla and start session") }
         if recording { return mText("Stoppa diktering", "Stop dictation") }
         if snapshot.phase == .failed && snapshot.canRetry { return mText("Försök igen", "Retry dictation") }
         return mText("Spela in diktering", "Record dictation")
