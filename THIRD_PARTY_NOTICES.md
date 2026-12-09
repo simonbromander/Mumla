@@ -65,6 +65,11 @@ system model, supplied separately by the operating system on eligible devices.
 
 - [FluidAudio](https://github.com/FluidInference/FluidAudio), by Fluid Inference:
   [Apache 2.0 notice](Sources/MumlaUI/Resources/FluidAudio-LICENSE.txt).
+- [Airband](https://tangled.org/kaeden.codes/airband) by Kaeden Murphy, in Mac builds:
+  [MIT license](Sources/MumlaUI/Resources/Airband-LICENSE.txt). Mumla vendors the
+  AirPods High Stereo engine from commit `ea5fa47` in `Sources/MumlaAirband`.
+  Mumla removed Airband's own menu, onboarding, localization and updater, and added
+  `AirPodsHighStereo.swift` as Mumla's entry point.
 - [Sparkle](https://github.com/sparkle-project/Sparkle), in direct Mac builds:
   [full license and external notices](Sources/MumlaUI/Resources/Sparkle-LICENSE.txt),
   including MIT, BSD, and other component terms.

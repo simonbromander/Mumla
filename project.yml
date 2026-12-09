@@ -46,6 +46,8 @@ targetTemplates:
         product: MumlaUI
       - package: MumlaKit
         product: MumlaFormatting
+      - package: MumlaKit
+        product: MumlaAirband
     settings:
       base:
         PRODUCT_NAME: Mumla

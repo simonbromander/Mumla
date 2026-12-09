@@ -42,7 +42,42 @@ public enum AudioInputDevices {
         DeviceListObserver(onChange: onChange)
     }
 
+    /// True when recording from this input (or the system default input when `uid` is nil) can start
+    /// without side effects. A Bluetooth mic that is not already running would switch the headset into
+    /// call mode for about a second, so it only counts as ready while another client keeps it warm
+    /// (for example Mumla's AirPods High Stereo mic hold).
+    public static func isReadyForInstantStart(uid: String?) -> Bool {
+        guard let id = uid.flatMap(deviceID(forUID:)) ?? defaultInputDeviceID() else { return false }
+        let transport = uint32Property(kAudioDevicePropertyTransportType, of: id) ?? 0
+        guard transport == kAudioDeviceTransportTypeBluetooth || transport == kAudioDeviceTransportTypeBluetoothLE else { return true }
+        return uint32Property(kAudioDevicePropertyDeviceIsRunningSomewhere, of: id) == 1
+    }
+
     private static let system = AudioObjectID(kAudioObjectSystemObject)
+
+    private static func defaultInputDeviceID() -> AudioDeviceID? {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDefaultInputDevice,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var id = AudioDeviceID(0)
+        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        guard AudioObjectGetPropertyData(system, &address, 0, nil, &size, &id) == noErr, id != 0 else { return nil }
+        return id
+    }
+
+    private static func uint32Property(_ selector: AudioObjectPropertySelector, of id: AudioDeviceID) -> UInt32? {
+        var address = AudioObjectPropertyAddress(
+            mSelector: selector,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var value: UInt32 = 0
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        guard AudioObjectGetPropertyData(id, &address, 0, nil, &size, &value) == noErr else { return nil }
+        return value
+    }
 
     private static func deviceIDs() -> [AudioDeviceID] {
         var address = AudioObjectPropertyAddress(

@@ -133,6 +133,13 @@ final class AppCoordinator: ObservableObject {
     private var activeDJIMicReceiverID: UInt64?
     private var pendingDJIMicStart: (id: UUID, receiverID: UInt64)?
     private var recordingStartedAt: Date?
+    #if DEBUG
+    /// Design snapshots show the fully set-up app regardless of this Mac's permissions.
+    var setupSnapshotOverride = false
+    #endif
+    /// Recording that started the moment the trigger went down, before the hold was confirmed.
+    private var earlyRecording: EarlyRecording?
+    private var lastRecordingStartedEarly = false
     private var elapsedTimer: Timer?
     private var modelInstallTask: Task<Void, Never>? { didSet { refreshUpdateActivity() } }
     private var hidePillTask: Task<Void, Never>?
@@ -366,7 +373,7 @@ final class AppCoordinator: ObservableObject {
             "Gesture: \(hotkeyGestureStage.rawValue)",
             "Paste: \(inserter.lastOutcome.rawValue)",
             "Model installed: \(modelDirectory != nil)",
-            "Recording startup: \(lastRecordingStartupMilliseconds.map { String(format: "%.0f ms (after gesture)", $0) } ?? "not measured")",
+            "Recording startup: \(lastRecordingStartupMilliseconds.map { String(format: lastRecordingStartedEarly ? "%.0f ms (after key press)" : "%.0f ms (after gesture)", $0) } ?? "not measured")",
             "Working: \(isBusyForAppUpdate)"
         ].joined(separator: "\n")
         pasteboard.clearContents()
@@ -504,6 +511,7 @@ final class AppCoordinator: ObservableObject {
     }
 
     func cancelDictation() {
+        discardEarlyDictation()
         guard !isMeetingActive else { return }
         pendingStartID = nil
         if let formattingTask { formattingTask.cancel(); return }
@@ -973,7 +981,47 @@ final class AppCoordinator: ObservableObject {
         }
     }
 
+    /// Starts the microphone the moment the trigger key goes down, so speech from the press onward is kept.
+    /// Nothing is shown and nothing is kept unless the hold is confirmed; see `discardEarlyDictation()`.
+    func prepareDictation() {
+        guard earlyRecording == nil, !isMeetingActive, !isInstallingAppUpdate, activeMode == nil, pendingStartID == nil,
+              inFlightOperations == 0, pillState != .transcribing, transcriber != nil,
+              recorder.microphonePermissionIsGranted, !IsSecureEventInputEnabled() else { return }
+        let deviceUID = connectedPinnedInputDeviceUID()
+        guard AudioInputDevices.isReadyForInstantStart(uid: deviceUID) else { return }
+        let pressedAt = ContinuousClock.now
+        guard (try? recorder.start(inputDeviceUID: deviceUID)) != nil else { return }
+        let startup = pressedAt.duration(to: .now).components
+        // Focus is read after the mic is running, so the accessibility query never delays the first audio.
+        let focus = FocusedTextTargetInspector.captureForDictation()
+        guard focus.focus != .secureText else { recorder.cancel(); return }
+        earlyRecording = EarlyRecording(
+            focus: focus, startedAt: Date(),
+            startupMilliseconds: Double(startup.seconds) * 1_000 + Double(startup.attoseconds) / 1e15
+        )
+    }
+
+    /// The press was a tap or a shortcut, not a hold: delete the early audio.
+    func discardEarlyDictation() {
+        guard earlyRecording != nil else { return }
+        earlyRecording = nil
+        recorder.cancel()
+    }
+
     private func startDictation(mode: RecordingMode, djiReceiverID: UInt64? = nil) async {
+        if let early = earlyRecording {
+            earlyRecording = nil
+            if mode == .quick, djiReceiverID == nil, !isMeetingActive, !isInstallingAppUpdate, activeMode == nil,
+               pendingStartID == nil, inFlightOperations == 0, pillState != .transcribing {
+                pasteVerificationTask?.cancel()
+                hidePillTask?.cancel()
+                editObserver.cancel()
+                insertionTarget = early.focus.target
+                beginRecording(mode: mode, startedAt: early.startedAt, startupMilliseconds: early.startupMilliseconds, early: true)
+                return
+            }
+            recorder.cancel()
+        }
         guard !isMeetingActive else { statusText = mText("Möte pågår", "Meeting in progress"); return }
         guard !isInstallingAppUpdate, activeMode == nil, pendingStartID == nil, inFlightOperations == 0, pillState != .transcribing else { return }
         let startup = ContinuousClock.now
@@ -1017,17 +1065,23 @@ final class AppCoordinator: ObservableObject {
         do {
             _ = try recorder.start(inputDeviceUID: connectedPinnedInputDeviceUID())
             let elapsed = startup.duration(to: .now).components
-            lastRecordingStartupMilliseconds = Double(elapsed.seconds) * 1_000 + Double(elapsed.attoseconds) / 1e15
             activeDJIMicReceiverID = djiReceiverID
-            activeMode = mode
-            recordingStartedAt = Date()
-            waveformSamples = Array(repeating: 0, count: 43)
-            pillState = mode == .quick ? .listening(elapsedSeconds: 0) : .handsFree(elapsedSeconds: 0)
-            showPill?()
-            startElapsedTimer(mode: mode)
+            beginRecording(mode: mode, startedAt: Date(),
+                           startupMilliseconds: Double(elapsed.seconds) * 1_000 + Double(elapsed.attoseconds) / 1e15, early: false)
         } catch {
             showError(error.localizedDescription)
         }
+    }
+
+    private func beginRecording(mode: RecordingMode, startedAt: Date, startupMilliseconds: Double, early: Bool) {
+        lastRecordingStartupMilliseconds = startupMilliseconds
+        lastRecordingStartedEarly = early
+        activeMode = mode
+        recordingStartedAt = startedAt
+        waveformSamples = Array(repeating: 0, count: 43)
+        pillState = mode == .quick ? .listening(elapsedSeconds: 0) : .handsFree(elapsedSeconds: 0)
+        showPill?()
+        startElapsedTimer(mode: mode)
     }
 
     private func startElapsedTimer(mode: RecordingMode) {
@@ -1143,4 +1197,10 @@ private extension ModelInstallProgress {
             return "Model install failed"
         }
     }
+}
+
+private struct EarlyRecording {
+    let focus: (focus: FocusedTextTarget, target: FocusedTextTargetSnapshot?)
+    let startedAt: Date
+    let startupMilliseconds: Double
 }

@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import MumlaAirband
 import MumlaAudio
 import MumlaCore
 import MumlaFormatting
@@ -17,6 +18,7 @@ final class MumlaMacApp: NSObject, NSApplicationDelegate {
     private var hotkeyMonitor: ControlHotkeyMonitor!
     private var djiMicMonitor: DJIMicButtonMonitor!
     private var updater: MacUpdateController!
+    private var airPods: AirPodsHighStereo?
     private var hotkeyIsSuspended = false
     private var quitConfirmationIsShowing = false
 
@@ -69,8 +71,10 @@ final class MumlaMacApp: NSObject, NSApplicationDelegate {
         pillWindowController = PillWindowController(coordinator: coordinator)
         meetingPromptController = MeetingPromptWindowController(detection: coordinator.meetingDetection)
         updater = MacUpdateController(coordinator: coordinator)
-        mainWindowController = MainWindowController(coordinator: coordinator, updater: updater)
-        statusController = StatusMenuController(coordinator: coordinator, updater: updater)
+        let airPods = AirPodsHighStereo()
+        self.airPods = airPods
+        mainWindowController = MainWindowController(coordinator: coordinator, updater: updater, airPods: airPods)
+        statusController = StatusMenuController(coordinator: coordinator, updater: updater, airPodsMenu: AirPodsMenu(airPods: airPods))
         hotkeyMonitor = ControlHotkeyMonitor()
         coordinator.triggerKeyChanged = { [weak hotkeyMonitor] key in hotkeyMonitor?.setTriggerKey(key) }
         coordinator.middleMouseButtonEnabledChanged = { [weak hotkeyMonitor] in hotkeyMonitor?.setMiddleButtonEnabled($0) }
@@ -103,6 +107,12 @@ final class MumlaMacApp: NSObject, NSApplicationDelegate {
             NSApplication.shared.terminate(nil)
         }
 
+        hotkeyMonitor.onPrepare = { [weak coordinator] in
+            Task { @MainActor in coordinator?.prepareDictation() }
+        }
+        hotkeyMonitor.onDiscard = { [weak coordinator] in
+            Task { @MainActor in coordinator?.discardEarlyDictation() }
+        }
         hotkeyMonitor.onHoldStarted = { [weak coordinator] in
             Task { @MainActor in
                 await coordinator?.startQuickDictation()
@@ -188,12 +198,20 @@ final class MumlaMacApp: NSObject, NSApplicationDelegate {
         coordinator?.meetingDetection.resume()
     }
 
+    /// Opening Mumla again (Finder, Launchpad, Spotlight) shows the window instead of doing nothing.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        coordinator?.openMainWindow()
+        return false
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         NSWorkspace.shared.notificationCenter.removeObserver(self)
         hotkeyMonitor?.stop()
         djiMicMonitor?.stop()
         coordinator?.meetingDetection.stop()
         meetingPromptController?.hide()
+        // Return AirPods to normal audio so they are not left in call mode after Mumla quits.
+        airPods?.shutdown()
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -316,6 +334,21 @@ final class MumlaMacApp: NSObject, NSApplicationDelegate {
                 text: "Vi ses klockan nio. Jag tar med anteckningarna från mötet så att vi kan gå igenom nästa steg tillsammans.", language: .swedish
             ), copied: true)
         }
+        if CommandLine.arguments.contains("--snapshot-ready") {
+            snapshotCoordinator.modelDirectory = directory
+            snapshotCoordinator.setupSnapshotOverride = true
+            let now = Date()
+            snapshotCoordinator.history = [
+                DictationRecord(text: "Vi ses klockan nio. Jag tar med anteckningarna från mötet så att vi kan gå igenom nästa steg tillsammans.", language: .swedish),
+                DictationRecord(text: "Påminn mig om att skicka offerten till Anna innan lunch på fredag.", language: .swedish),
+                DictationRecord(text: "Thanks for the quick turnaround. I will review the draft tonight and send comments tomorrow morning.", language: .english)
+            ].enumerated().map { index, record in
+                var record = record
+                record.createdAt = now.addingTimeInterval(TimeInterval(-index * 3_600))
+                return record
+            }
+        }
+        let snapshotAirPods = AirPodsHighStereo(previewHeadsetName: "AirPods Pro", status: .highStereo, isEnabled: true, isMicReady: true)
         let compact = CommandLine.arguments.contains("--snapshot-compact")
         let light = CommandLine.arguments.contains("--snapshot-light")
         var size = section == "meetings-quit" ? NSSize(width: 520, height: 340)
@@ -324,6 +357,7 @@ final class MumlaMacApp: NSObject, NSApplicationDelegate {
             : section == "text-model" ? NSSize(width: compact ? 320 : 480, height: 320)
             : section == "about" ? NSSize(width: 580, height: 520) : isPill ? PillView.size(for: snapshotCoordinator.pillState, style: snapshotCoordinator.settings.dictationOverlayStyle)
             : CommandLine.arguments.contains("--snapshot-wide") ? NSSize(width: 1280, height: 860)
+            : CommandLine.arguments.contains("--snapshot-tall") ? NSSize(width: 960, height: 1640)
             : NSSize(width: compact ? 820 : 960, height: compact ? 560 : 760)
         let view: NSView
         let window: NSWindow
@@ -341,7 +375,7 @@ final class MumlaMacApp: NSObject, NSApplicationDelegate {
                 : section == "text-model" ? AnyView(QwenTextModelControls(model: snapshotCoordinator.textModel)
                     .padding(24).frame(width: size.width, height: size.height, alignment: .topLeading)
                     .buttonStyle(MumlaKeyStyle()).background(MumlaStyle.background))
-                : AnyView(MainView(coordinator: snapshotCoordinator, initialSection: section.hasPrefix("meetings") ? "meetings" : section))
+                : AnyView(MainView(coordinator: snapshotCoordinator, airPods: snapshotAirPods, initialSection: section.hasPrefix("meetings") ? "meetings" : section))
             view = NSHostingView(rootView: root.environment(\.colorScheme, light ? .light : .dark))
             if section == "meetings-suggestion" { size = view.fittingSize }
             window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)

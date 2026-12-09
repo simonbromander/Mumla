@@ -16,6 +16,10 @@ enum HotkeyGestureStage: String {
 
 @MainActor
 final class ControlHotkeyMonitor {
+    /// The trigger went down alone: start recording now, before the hold is confirmed.
+    var onPrepare: (() -> Void)?
+    /// The early press was a tap or a shortcut: throw the early recording away.
+    var onDiscard: (() -> Void)?
     var onHoldStarted: (() -> Void)?
     var onHoldEnded: (() -> Void)?
     var onTap: (() -> Void)?
@@ -141,8 +145,8 @@ final class ControlHotkeyMonitor {
         }
         if type == .keyDown, event.getIntegerValueField(.keyboardEventKeycode) == 53 {
             holdTimer?.invalidate()
-            _ = gesture.reset()
-            _ = mouseGesture.reset()
+            dispatch(gesture.reset().filter { $0 == .discard })
+            dispatch(mouseGesture.reset().filter { $0 == .discard })
             onCancel?()
             return
         }
@@ -191,8 +195,9 @@ final class ControlHotkeyMonitor {
             let actions = mouseGesture.release(at: now)
             if actions.contains(.endHold) {
                 dispatch(actions)
-            } else if now - middlePressedAt < DictationHotkeyGesture.holdThreshold {
-                source.replayMiddleClick()
+            } else {
+                dispatch(actions.filter { $0 == .discard })
+                if now - middlePressedAt < DictationHotkeyGesture.holdThreshold { source.replayMiddleClick() }
             }
             _ = mouseGesture.reset()
         }
@@ -284,6 +289,8 @@ final class ControlHotkeyMonitor {
     private func dispatch(_ actions: [DictationHotkeyGesture.Action]) {
         for action in actions {
             switch action {
+            case .prepare: onPrepare?()
+            case .discard: onDiscard?()
             case .startHold: setGestureStage(.holdStarted); onHoldStarted?()
             case .endHold: onHoldEnded?()
             case .tap: onTap?()
