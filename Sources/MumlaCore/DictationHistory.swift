@@ -135,12 +135,17 @@ public final class DictationHistoryStore: @unchecked Sendable {
     }
 
     @discardableResult
-    public func applyFormatting(recordID: UUID, expectedText: String, formattedText: String) throws -> [DictationRecord] {
+    /// Saves formatted text and keeps the original for restore. A rewrite from a "message" or
+    /// "email" mode uses the rewrite check; all other text must keep every word.
+    public func applyFormatting(recordID: UUID, expectedText: String, formattedText: String,
+                                rewrite: Bool = false) throws -> [DictationRecord] {
         try lock.withLock {
             var records = try JSONDecoder().decode([DictationRecord].self, from: Data(contentsOf: fileURL))
+            let accepted = rewrite
+                ? TranscriptRewritePolicy.accepts(original: expectedText, rewritten: formattedText)
+                : TranscriptFormattingPolicy.accepts(original: expectedText, formatted: formattedText)
             guard let index = records.firstIndex(where: { $0.id == recordID }),
-                  records[index].text == expectedText,
-                  TranscriptFormattingPolicy.accepts(original: expectedText, formatted: formattedText) else {
+                  records[index].text == expectedText, accepted else {
                 throw TranscriptCorrectionError.transcriptChanged
             }
             if records[index].originalText == nil { records[index].originalText = expectedText }

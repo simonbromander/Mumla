@@ -7,12 +7,12 @@ struct PillView: View {
     @ObservedObject var coordinator: AppCoordinator
     static let width: CGFloat = 380
     static let cornerRadius: CGFloat = 14
-    static func height(for state: PillState) -> CGFloat {
+    static func height(for state: PillState, modes: Bool = false) -> CGFloat {
         if case .transcript = state { return 208 }
-        return 92
+        return modes ? 152 : 92
     }
-    static func size(for state: PillState, style: DictationOverlayStyle) -> NSSize {
-        guard usesMinimalLayout(for: state, style: style) else { return NSSize(width: width, height: height(for: state)) }
+    static func size(for state: PillState, style: DictationOverlayStyle, modes: Bool = false) -> NSSize {
+        guard usesMinimalLayout(for: state, style: style) else { return NSSize(width: width, height: height(for: state, modes: modes)) }
         switch state {
         case .message: return NSSize(width: 256, height: 56)
         case .preparing, .transcribing: return NSSize(width: 156, height: 30)
@@ -34,18 +34,54 @@ struct PillView: View {
                 transcript(record, copied: copied)
             } else if coordinator.settings.dictationOverlayStyle == .minimal {
                 minimalRecorder
+            } else if coordinator.showsDictationModes {
+                VStack(spacing: 8) {
+                    recorder
+                    modePicker
+                }
             } else {
                 recorder
             }
         }
         .padding(isMinimalOverlay ? 4 : 8)
-        .frame(width: Self.size(for: coordinator.pillState, style: coordinator.settings.dictationOverlayStyle).width,
-               height: Self.size(for: coordinator.pillState, style: coordinator.settings.dictationOverlayStyle).height)
+        .frame(width: Self.size(for: coordinator.pillState, style: coordinator.settings.dictationOverlayStyle,
+                                modes: coordinator.showsDictationModes).width,
+               height: Self.size(for: coordinator.pillState, style: coordinator.settings.dictationOverlayStyle,
+                                 modes: coordinator.showsDictationModes).height)
         .mumlaSurface(radius: Self.cornerRadius(for: coordinator.pillState, style: coordinator.settings.dictationOverlayStyle), opacity: isMinimalOverlay ? 0.72 : 0.88)
         .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius(for: coordinator.pillState, style: coordinator.settings.dictationOverlayStyle), style: .continuous))
         .mumlaAppearance()
         .mumlaFont(.body)
         .accessibilityElement(children: .contain)
+    }
+
+    /// Mode keys for the dictation in progress. A choice is remembered for the target app.
+    private var modePicker: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(coordinator.dictationApp.map { mText("LÄGE FÖR \($0.name.uppercased())", "MODE FOR \($0.name.uppercased())") }
+                 ?? mText("LÄGE", "MODE"))
+                .mumlaFont(size: 9, weight: .semibold)
+                .foregroundStyle(palette.secondary)
+                .lineLimit(1)
+                .accessibilityHidden(true)
+            HStack(spacing: 4) {
+                ForEach(DictationStyle.allCases, id: \.self) { style in
+                    let selected = coordinator.activeDictationStyle == style
+                    Button { coordinator.selectDictationStyle(style) } label: {
+                        Text(style.title)
+                            .mumlaFont(size: 10, weight: .semibold)
+                            .lineLimit(1).minimumScaleFactor(0.8)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(MumlaStereoKeyStyle(isLatched: selected, height: 28))
+                    .help(style.explanation)
+                    .accessibilityLabel(coordinator.dictationApp.map { mText("\(style.title), läge för \($0.name)", "\(style.title), mode for \($0.name)") } ?? style.title)
+                    .accessibilityHint(style.explanation)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                    .accessibilityIdentifier("dictation.mode.\(style.rawValue)")
+                }
+            }
+        }
     }
 
     private var minimalRecorder: some View {

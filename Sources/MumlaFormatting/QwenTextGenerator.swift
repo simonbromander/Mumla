@@ -59,7 +59,7 @@ actor QwenTextGenerator {
 
     private func run(_ request: LocalTextGenerationRequest, action: Action) async throws -> String {
         let instructions = action == .format
-            ? LocalTranscriptFormatter.formattingInstructions(language: request.language)
+            ? LocalTranscriptFormatter.instructions(for: request)
             : LocalTranscriptSummarizer.summaryInstructions(language: request.language)
         let prompt = try Self.prompt(request)
         let tokenizer: any MLXLMCommon.Tokenizer
@@ -98,7 +98,8 @@ actor QwenTextGenerator {
                         switch event {
                         case .chunk(let chunk):
                             output += chunk
-                            let limit = action == .format ? request.text.count * 2 + 32 : LocalTextPreferences.maximumSummaryCharacters
+                            let limit = action == .format ? LocalTranscriptFormatter.maximumOutputCharacters(for: request)
+                                : LocalTextPreferences.maximumSummaryCharacters
                             guard output.count <= limit else { throw LocalTextGenerationError.incompleteOutput }
                         case .info(let info):
                             completed = info.stopReason == .stop

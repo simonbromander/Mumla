@@ -325,6 +325,10 @@ final class MumlaMacApp: NSObject, NSApplicationDelegate {
             snapshotCoordinator.meetingDetection = MeetingDesignFixtures.detection { _, _ in }
         }
         if CommandLine.arguments.contains("--snapshot-minimal") { snapshotCoordinator.settings.dictationOverlayStyle = .minimal }
+        if CommandLine.arguments.contains("--snapshot-app-modes") {
+            snapshotCoordinator.settings.dictationStyle = .clean
+            snapshotCoordinator.settings.appDictationStyles = ["com.apple.mail": .email, "com.apple.MobileSMS": .message, "com.apple.Notes": .list]
+        }
         if section == "pill-recording" { snapshotCoordinator.prepareRecordingSnapshot() }
         if section == "pill-preparing" { snapshotCoordinator.pillState = .preparing(progress: 0.45) }
         if section == "pill-transcribing" { snapshotCoordinator.pillState = .transcribing }
@@ -355,7 +359,7 @@ final class MumlaMacApp: NSObject, NSApplicationDelegate {
             : section == "meetings-correction" ? NSSize(width: 520, height: 480)
             : section.hasPrefix("meetings-delete") ? NSSize(width: 520, height: 400)
             : section == "text-model" ? NSSize(width: compact ? 320 : 480, height: 320)
-            : section == "about" ? NSSize(width: 580, height: 520) : isPill ? PillView.size(for: snapshotCoordinator.pillState, style: snapshotCoordinator.settings.dictationOverlayStyle)
+            : section == "about" ? NSSize(width: 580, height: 520) : isPill ? PillView.size(for: snapshotCoordinator.pillState, style: snapshotCoordinator.settings.dictationOverlayStyle, modes: snapshotCoordinator.showsDictationModes)
             : CommandLine.arguments.contains("--snapshot-wide") ? NSSize(width: 1280, height: 860)
             : CommandLine.arguments.contains("--snapshot-tall") ? NSSize(width: 960, height: 1640)
             : NSSize(width: compact ? 820 : 960, height: compact ? 560 : 760)

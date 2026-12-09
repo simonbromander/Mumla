@@ -10,9 +10,13 @@ public struct LocalTextGenerationRequest: Equatable, Sendable {
     public let language: MumlaLanguage
     public let stylePrompt: String
     public let precedingText: String
+    /// The dictation mode. Word-preserving modes and rewriting modes use different instructions and checks.
+    public let style: DictationStyle
 
-    public init(text: String, language: MumlaLanguage, stylePrompt: String, precedingText: String = "") {
+    public init(text: String, language: MumlaLanguage, stylePrompt: String, precedingText: String = "",
+                style: DictationStyle = .clean) {
         self.text = text
+        self.style = style
         #if canImport(NaturalLanguage)
         self.language = Self.resolveLanguage(text: text, fallback: language, detection: AppleTextLanguageRecognizer.detect(text))
         #else
