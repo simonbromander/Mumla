@@ -195,3 +195,46 @@ final class DictationStyleFormatterTests: XCTestCase, @unchecked Sendable {
         XCTAssertTrue(email.contains("sv_SE"))
     }
 }
+
+final class CommandEditFormatterTests: XCTestCase {
+    private func formatter(_ output: String, record: RequestRecorder? = nil,
+                           availability: FormattingAvailability = .available) -> LocalTranscriptFormatter {
+        LocalTranscriptFormatter(availability: { _ in availability }, generate: { request in
+            await record?.add(request)
+            return output
+        })
+    }
+
+    func testEditSendsSelectionAndInstructionAsSeparateFields() async throws {
+        let recorder = RequestRecorder()
+        let result = await formatter("Vi ses i morgon.", record: recorder)
+            .edit("vi ses imorgon\n", instruction: "rätta stavningen", language: .swedish)
+        XCTAssertEqual(result.status, .formatted)
+        XCTAssertEqual(result.text, "Vi ses i morgon.\n")
+        let requests = await recorder.requests
+        let request = try XCTUnwrap(requests.first)
+        XCTAssertTrue(request.isCommand)
+        let prompt = try request.prompt()
+        XCTAssertTrue(prompt.contains(#""selected_text":"vi ses imorgon""#))
+        XCTAssertTrue(prompt.contains(#""spoken_instruction":"rätta stavningen""#))
+        XCTAssertFalse(prompt.contains("transcript"))
+        XCTAssertTrue(LocalTranscriptFormatter.instructions(for: request).contains("spoken_instruction"))
+    }
+
+    func testEditKeepsSelectionWhenOutputFailsTheCheckOrModelIsMissing() async {
+        let unsafe = await formatter("Here is the fixed text: Vi ses.").edit("vi ses", instruction: "fix it", language: .english)
+        XCTAssertEqual(unsafe.status, .unsafeOutput)
+        XCTAssertEqual(unsafe.text, "vi ses")
+        let missing = await formatter("Vi ses.", availability: .modelNotInstalled).edit("vi ses", instruction: "fix it", language: .english)
+        XCTAssertEqual(missing.status, .unavailable(.modelNotInstalled))
+        let same = await formatter("vi ses").edit("vi ses", instruction: "fix it", language: .english)
+        XCTAssertEqual(same.status, .unchanged)
+        let empty = await formatter("x").edit("vi ses", instruction: "  ", language: .english)
+        XCTAssertEqual(empty.status, .unchanged)
+    }
+}
+
+private actor RequestRecorder {
+    var requests: [LocalTextGenerationRequest] = []
+    func add(_ request: LocalTextGenerationRequest) { requests.append(request) }
+}

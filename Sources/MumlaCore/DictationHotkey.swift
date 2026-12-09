@@ -21,6 +21,8 @@ public struct DictationHotkeyGesture: Sendable {
     /// How long the key must be held before dictation starts.
     public static let holdThreshold: TimeInterval = 0.25
     public private(set) var isPressed = false
+    /// The key is down, and the press can still become a dictation.
+    public var isEligiblePress: Bool { isPressed && !cancelled }
     private var pressedAt: TimeInterval?
     private var lastTapAt: TimeInterval?
     private var holding = false

@@ -37,7 +37,7 @@ struct PillView: View {
             } else if coordinator.showsDictationModes {
                 VStack(spacing: 8) {
                     recorder
-                    modePicker
+                    if coordinator.isCommandDictation { commandPanel } else { modePicker }
                 }
             } else {
                 recorder
@@ -84,11 +84,41 @@ struct PillView: View {
         }
     }
 
+    /// Command Mode: shows the selected text that the spoken instruction will change.
+    private var commandPanel: some View {
+        let selection = coordinator.commandSelection
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Text(mText("REDIGERA MARKERING", "EDIT SELECTION"))
+                Spacer(minLength: 6)
+                Text(selection.map { mText("\($0.count) TECKEN · SÄG ÄNDRINGEN", "\($0.count) CHARACTERS · SAY THE CHANGE") }
+                     ?? mText("INGET MARKERAT", "NOTHING SELECTED"))
+            }
+            .mumlaFont(size: 9, weight: .semibold)
+            .foregroundStyle(palette.secondary)
+            .lineLimit(1)
+            Text(selection.map { mText("”", "“") + $0.split(whereSeparator: \.isNewline).joined(separator: " ") + "”" }
+                 ?? mText("Markera text i ett textfält först.", "Select text in a text field first."))
+                .mumlaFont(size: 11)
+                .lineLimit(1).truncationMode(.tail)
+                .foregroundStyle(selection == nil ? palette.secondary : palette.lcdInk)
+                .padding(.horizontal, 10)
+                .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 7).fill(
+                    LinearGradient(colors: [palette.lcd, palette.lcdEnd], startPoint: .topLeading, endPoint: .bottomTrailing)))
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(selection.map {
+            mText("Redigera markering, \($0.count) tecken. Säg vad som ska ändras.", "Edit selection, \($0.count) characters. Say what to change.")
+        } ?? mText("Redigera markering. Inget är markerat.", "Edit selection. Nothing is selected."))
+        .accessibilityIdentifier("dictation.command")
+    }
+
     private var minimalRecorder: some View {
         HStack(spacing: 6) {
             MumlaRecordingLight(recording: recording)
             if recording {
-                Text("REC").mumlaFont(size: 9, weight: .semibold)
+                Text(coordinator.isCommandDictation ? "EDIT" : "REC").mumlaFont(size: 9, weight: .semibold)
                 Text(elapsed).mumlaFont(size: 12).monospacedDigit()
                     .fixedSize()
             } else {
@@ -195,7 +225,9 @@ struct PillView: View {
         switch coordinator.pillState {
         case .preparing: mText("FÖRBEREDER", "PREPARING")
         case .listening, .handsFree: "REC"
-        case .transcribing: coordinator.isFormattingDictation ? mText("FORMATERAR", "FORMATTING") : mText("TRANSKRIBERAR", "TRANSCRIBING")
+        case .transcribing:
+            coordinator.isEditingSelection ? mText("REDIGERAR", "EDITING")
+                : coordinator.isFormattingDictation ? mText("FORMATERAR", "FORMATTING") : mText("TRANSKRIBERAR", "TRANSCRIBING")
         case let .message(message): message
         case .transcript: mText("TEXTEN ÄR KLAR", "TRANSCRIPT READY")
         case .hidden: "MUMla"

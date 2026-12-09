@@ -25,6 +25,8 @@ final class ControlHotkeyMonitor {
     var onTap: (() -> Void)?
     var onDoubleTap: (() -> Void)?
     var onCancel: (() -> Void)?
+    /// Shift is held with the trigger key: the dictation edits the selected text (Command Mode).
+    var onCommandModifier: (() -> Void)?
     /// The trigger key was pressed while Secure Input blocks the hotkey.
     var onSecureInputBlocked: (() -> Void)?
     var onStatusChanged: ((HotkeyMonitorStatus) -> Void)?
@@ -161,14 +163,20 @@ final class ControlHotkeyMonitor {
         let flags = event.flags
         let (isTriggerEvent, down, allowed) = trigger(of: event)
         let modifiers: CGEventFlags = [.maskControl, .maskCommand, .maskAlternate, .maskShift, .maskSecondaryFn]
-        let alone = flags.rawValue & modifiers.rawValue & ~allowed.rawValue == 0
+        let extra = flags.rawValue & modifiers.rawValue & ~allowed.rawValue
+        let alone = extra == 0
+        // Shift with the trigger key starts Command Mode, in either order of pressing.
+        let withShift = extra == CGEventFlags.maskShift.rawValue
         let now = now()
         if isTriggerEvent, down, !gesture.isPressed {
             setGestureStage(.pressed)
-            dispatch(gesture.press(at: now, eligible: alone && !mouseGesture.isPressed))
+            dispatch(gesture.press(at: now, eligible: (alone || withShift) && !mouseGesture.isPressed))
+            if withShift, gesture.isEligiblePress { onCommandModifier?() }
         } else if isTriggerEvent, !down {
             setGestureStage(.released)
             dispatch(gesture.release(at: now))
+        } else if withShift, gesture.isEligiblePress {
+            onCommandModifier?()
         } else if !alone {
             dispatch(gesture.interrupt())
         }

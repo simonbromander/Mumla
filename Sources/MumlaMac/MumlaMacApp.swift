@@ -110,6 +110,9 @@ final class MumlaMacApp: NSObject, NSApplicationDelegate {
         hotkeyMonitor.onPrepare = { [weak coordinator] in
             Task { @MainActor in coordinator?.prepareDictation() }
         }
+        hotkeyMonitor.onCommandModifier = { [weak coordinator] in
+            Task { @MainActor in coordinator?.requestCommandMode() }
+        }
         hotkeyMonitor.onDiscard = { [weak coordinator] in
             Task { @MainActor in coordinator?.discardEarlyDictation() }
         }
@@ -330,6 +333,10 @@ final class MumlaMacApp: NSObject, NSApplicationDelegate {
             snapshotCoordinator.settings.appDictationStyles = ["com.apple.mail": .email, "com.apple.MobileSMS": .message, "com.apple.Notes": .list]
         }
         if section == "pill-recording" { snapshotCoordinator.prepareRecordingSnapshot() }
+        if section == "pill-command" {
+            snapshotCoordinator.prepareCommandSnapshot(selection: "jag kan inte komma på mötet imorgon pga att jag är sjuk, vi får ta det nästa vecka istället")
+        }
+        if section == "pill-command-empty" { snapshotCoordinator.prepareCommandSnapshot(selection: nil) }
         if section == "pill-preparing" { snapshotCoordinator.pillState = .preparing(progress: 0.45) }
         if section == "pill-transcribing" { snapshotCoordinator.pillState = .transcribing }
         if section == "pill-message" { snapshotCoordinator.pillState = .message("Microphone permission needed") }
