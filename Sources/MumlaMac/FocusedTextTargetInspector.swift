@@ -2,6 +2,7 @@ import ApplicationServices
 import AppKit
 import Carbon
 import Foundation
+import os
 
 enum FocusedTextTarget {
     case editableText
@@ -63,25 +64,7 @@ enum FocusedTextTargetInspector {
             return .unknown
         }
 
-        let systemWide = AXUIElementCreateSystemWide()
-        if let timeout { AXUIElementSetMessagingTimeout(systemWide, timeout) }
-        var focusedValue: CFTypeRef?
-        let result = AXUIElementCopyAttributeValue(
-            systemWide,
-            kAXFocusedUIElementAttribute as CFString,
-            &focusedValue
-        )
-
-        guard
-            result == .success,
-            let focusedValue,
-            CFGetTypeID(focusedValue) == AXUIElementGetTypeID()
-        else {
-            return .unknown
-        }
-
-        let element = unsafeDowncast(focusedValue, to: AXUIElement.self)
-        if let timeout { AXUIElementSetMessagingTimeout(element, timeout) }
+        guard let element = focusedElement(timeout: timeout) else { return .unknown }
         return inspect(element: element)
     }
 
@@ -122,25 +105,52 @@ enum FocusedTextTargetInspector {
         return .nonText
     }
 
-    private static func focusedElement(processID: pid_t? = nil) -> AXUIElement? {
+    /// The focused element of the front app, or of `processID`.
+    /// The app is asked directly first. The system-wide query is only a fallback, because it can fail
+    /// for every app at once (kAXErrorCannotComplete) while each app still answers for itself.
+    private static func focusedElement(processID: pid_t? = nil, timeout: Float? = nil) -> AXUIElement? {
         guard !IsSecureEventInputEnabled() else { return nil }
-        let systemWide = processID.map(AXUIElementCreateApplication) ?? AXUIElementCreateSystemWide()
-        var focusedValue: CFTypeRef?
-        let result = AXUIElementCopyAttributeValue(
-            systemWide,
-            kAXFocusedUIElementAttribute as CFString,
-            &focusedValue
-        )
-
-        guard
-            result == .success,
-            let focusedValue,
-            CFGetTypeID(focusedValue) == AXUIElementGetTypeID()
-        else {
-            return nil
+        let pid = processID ?? NSWorkspace.shared.frontmostApplication?.processIdentifier
+        if let pid, let element = focusedElement(of: AXUIElementCreateApplication(pid), timeout: timeout) {
+            return element
         }
+        guard processID == nil else { return nil }
+        return focusedElement(of: AXUIElementCreateSystemWide(), timeout: timeout)
+    }
 
-        return unsafeDowncast(focusedValue, to: AXUIElement.self)
+    private static func focusedElement(of container: AXUIElement, timeout: Float?) -> AXUIElement? {
+        if let timeout { AXUIElementSetMessagingTimeout(container, timeout) }
+        var focusedValue: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(container, kAXFocusedUIElementAttribute as CFString, &focusedValue) == .success,
+              let focusedValue, CFGetTypeID(focusedValue) == AXUIElementGetTypeID() else { return nil }
+        let element = unsafeDowncast(focusedValue, to: AXUIElement.self)
+        if let timeout { AXUIElementSetMessagingTimeout(element, timeout) }
+        return element
+    }
+
+    private static let preparedProcesses = OSAllocatedUnfairLock(initialState: Set<pid_t>())
+
+    /// Electron apps (Slack, Claude, Teams, Notion, VS Code) build their Accessibility tree only after
+    /// an assistive app asks for it, and the tree takes about a second to appear. Mumla asks when an
+    /// app comes to the front, so its text fields can be found by the time the user dictates.
+    /// Other apps ignore the attribute.
+    static func prepareAccessibility(processID: pid_t) {
+        guard AccessibilityPermission.isTrusted, processID != getpid(),
+              preparedProcesses.withLock({ $0.insert(processID).inserted }) else { return }
+        let app = AXUIElementCreateApplication(processID)
+        AXUIElementSetMessagingTimeout(app, 0.25)
+        _ = AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+    }
+
+    /// Prepares the front app now and every app that comes to the front later.
+    static func prepareActivatedApps() -> NSObjectProtocol {
+        if let front = NSWorkspace.shared.frontmostApplication { prepareAccessibility(processID: front.processIdentifier) }
+        return NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+        ) { notification in
+            guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
+            prepareAccessibility(processID: app.processIdentifier)
+        }
     }
 
     static func acceptsPaste(role: String?, enabled: Bool?, editable: Bool?) -> Bool {

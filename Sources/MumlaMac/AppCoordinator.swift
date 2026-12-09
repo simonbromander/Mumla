@@ -157,6 +157,9 @@ final class AppCoordinator: ObservableObject {
     private var pendingStartID: UUID? { didSet { refreshUpdateActivity() } }
     private var inFlightOperations = 0 { didSet { refreshUpdateActivity() } }
     private var insertionTarget: FocusedTextTargetSnapshot?
+    /// The app in front when recording started. Used to find its text field again before pasting.
+    private var recordingProcessID: pid_t?
+    private var appActivationObserver: NSObjectProtocol?
     private var inputDeviceObserver: AnyObject?
     private let inputDeviceProvider: () -> [AudioInputDevice]
 
@@ -194,6 +197,7 @@ final class AppCoordinator: ObservableObject {
 
     func bootstrap() {
         meetings.bootstrap()
+        appActivationObserver = FocusedTextTargetInspector.prepareActivatedApps()
         settings = (try? settingsStore.load()) ?? .default
         languageMode = settings.languageMode
         triggerKeyChanged?(settings.triggerKey)
@@ -458,10 +462,19 @@ final class AppCoordinator: ObservableObject {
                 text: text,
                 language: resolvedLanguage,
                 durationMilliseconds: durationMilliseconds
-            ), target: insertionTarget, style: activeDictationStyle)
+            ), target: currentInsertionTarget(), style: activeDictationStyle)
         } catch {
             showError(error.localizedDescription)
         }
+    }
+
+    /// The text field found when recording started. If none was found, look again in the same app:
+    /// an Electron app builds its Accessibility tree during the recording. Never another app.
+    private func currentInsertionTarget() -> FocusedTextTargetSnapshot? {
+        if let insertionTarget { return insertionTarget }
+        guard let recordingProcessID, recordingProcessID != getpid() else { return nil }
+        insertionTarget = FocusedTextTargetInspector.captureEditableTarget(processID: recordingProcessID)
+        return insertionTarget
     }
 
     func completeDictation(_ original: DictationRecord, target: FocusedTextTargetSnapshot?, style: DictationStyle? = nil) async throws {
@@ -1134,6 +1147,11 @@ final class AppCoordinator: ObservableObject {
         activeMode = mode
         recordingStartedAt = startedAt
         dictationApp = DictationApp.target(processID: insertionTarget?.processID)
+        recordingProcessID = insertionTarget?.processID ?? NSWorkspace.shared.frontmostApplication?.processIdentifier
+        if insertionTarget == nil, let recordingProcessID {
+            // An Electron app may not have built its Accessibility tree yet. Ask now; look again before pasting.
+            FocusedTextTargetInspector.prepareAccessibility(processID: recordingProcessID)
+        }
         activeDictationStyle = settings.dictationStyle(forApp: dictationApp?.bundleIdentifier)
         waveformSamples = Array(repeating: 0, count: 43)
         pillState = mode == .quick ? .listening(elapsedSeconds: 0) : .handsFree(elapsedSeconds: 0)
