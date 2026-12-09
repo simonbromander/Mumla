@@ -3,6 +3,52 @@
 Status: experimental internal beta; physical-iPhone acceptance is pending.
 The App Group is assigned to the app and both extensions. Updated 2026-10-07.
 
+## Dictation From The Keyboard: 2026-12-09
+
+Question: can Mumla dictate from the keyboard without a switch to the Mumla
+app, as Raycast's iOS keyboard does since version 1.5.5 (2026-11-19)?
+
+- Apple's documentation still lists no microphone access for custom keyboards
+  and gives no key or entitlement that grants it. Developers report that
+  `AVAudioSession` activation fails in keyboard extensions (561015905, 561145187).
+- Raycast and Wispr Flow now record "in the keyboard". Public write-ups
+  (KeyboardKit, the `ios-keyboard-dictation` sample) describe the method: a
+  hidden 1 x 1 pt `WKWebView` calls `getUserMedia`, so WebKit's own processes
+  hold the microphone. This uses public API but is an undocumented workaround.
+  Both apps keep the app-session route as a fallback. Raycast's own code was
+  not inspected; that it uses this method is the authors' claim.
+- iOS 26.4 removed host bundle id detection, so an automatic return to the
+  previous app after an app hop is no longer reliable.
+
+Decision for Mumla: keep the containing-app session. Reasons:
+
+1. The Swedish Pianissimo model is 656 MB. Keyboard extensions have a memory
+   limit of about 60-70 MB (reported, not measured here), so Pianissimo cannot
+   run in the keyboard. In-keyboard capture would need Apple's recognizer,
+   which is not evaluated for Swedish and must be forced on-device.
+2. The hidden web view conflicts with this plan's rule against invisible
+   tricks and adds App Review risk under guideline 4.4.1.
+3. Opening Mumla from the keyboard is also against guideline 4.4.1.
+
+The keyboard therefore makes the session state obvious: the large record key
+says "Start a session in Mumla" or "Turn on Full Access" until dictation can
+start, and the help lists the two steps. An in-keyboard engine with Apple's
+on-device recognizer stays an owner decision (accuracy and review risk).
+
+Sources: https://www.raycast.com/changelog/ios/1-5-5,
+https://manual.raycast.com/ai/dictation,
+https://docs.wisprflow.ai/articles/6269634092-adapting-to-ios-26-4,
+https://danielsaidi.com/blog/2026/11/24/some-thoughts-following-the-last-crazy-weekend-of-custom-keyboards,
+https://github.com/stephancill/ios-keyboard-dictation,
+https://developer.apple.com/documentation/uikit/configuring-open-access-for-a-custom-keyboard,
+https://developer.apple.com/forums/thread/709107,
+https://developer.apple.com/app-store/review/guidelines/#extensions
+
+Surface update: the status display spans the full width. Below it, one large
+record key carries an icon and a plain-language label for each state. Cancel or
+end session sits beside it. The bottom row (globe, space, delete, return) is
+visible in every state, also while the help is open.
+
 ## Dictation-Only Surface: 2026-12-04
 
 The shipped keyboard extension is dictation-only. The letter, number and symbol

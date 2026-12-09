@@ -69,62 +69,64 @@ public struct MumlaKeyboardView: View {
         GeometryReader { geometry in
             let compact = geometry.size.height < (dictationOnly ? 200 : 320)
             let gap: CGFloat = geometry.size.width < 350 ? 3 : 5
-            VStack(spacing: compact ? 5 : 8) {
-                HStack(spacing: 8) {
-                    lcd(compact: compact)
-                    Button {
-                        if !fullAccess || !active { showActivationRequirement = true }
-                        else { onRecord() }
-                    } label: {
-                        Group {
-                            if pending { Image(systemName: "ellipsis") }
-                            else if recording { Image(systemName: "stop.fill") }
-                            else if snapshot.phase == .failed && snapshot.canRetry { Image(systemName: "arrow.clockwise") }
-                            else { Image(systemName: "mic.fill") }
-                        }.font(.system(size: dictationOnly ? (compact ? 21 : 26) : (compact ? 17 : 21), weight: .medium))
-                            .padding(.top, compact ? 8 : 6)
-                            .foregroundStyle(recording ? palette.recording : palette.accent)
-                            .transaction { $0.animation = nil }
+            if dictationOnly {
+                dictationSurface(compact: compact, gap: gap)
+                    .padding(.horizontal, 6).padding(.vertical, compact ? 6 : 9)
+                    .frame(maxWidth: 680).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            } else {
+                VStack(spacing: compact ? 5 : 8) {
+                    HStack(spacing: 8) {
+                        lcd(compact: compact)
+                        Button {
+                            if !fullAccess || !active { showActivationRequirement = true }
+                            else { onRecord() }
+                        } label: {
+                            Group {
+                                if pending { Image(systemName: "ellipsis") }
+                                else if recording { Image(systemName: "stop.fill") }
+                                else if snapshot.phase == .failed && snapshot.canRetry { Image(systemName: "arrow.clockwise") }
+                                else { Image(systemName: "mic.fill") }
+                            }.font(.system(size: compact ? 17 : 21, weight: .medium))
+                                .padding(.top, compact ? 8 : 6)
+                                .foregroundStyle(recording ? palette.recording : palette.accent)
+                                .transaction { $0.animation = nil }
+                        }
+                        .buttonStyle(MumlaStereoKeyStyle(isLatched: recording, height: compact ? 48 : 60) { pressed in
+                            if pressed { MumlaFeedback.press() }
+                        })
+                        .frame(width: compact ? 48 : 54)
+                        .disabled(fullAccess && active && (pending || ![.ready, .recording, .failed].contains(snapshot.phase)))
+                        .accessibilityLabel(!fullAccess || !active ? mText("Aktivera diktering", "Enable dictation") : recording ? mText("Stoppa diktering", "Stop dictation") : snapshot.phase == .failed && snapshot.canRetry ? mText("Försök igen", "Retry dictation") : mText("Spela in diktering", "Record dictation"))
+                        .accessibilityIdentifier("keyboard.record")
+                        if recording {
+                            tool("xmark", label: mText("Avbryt diktering", "Cancel dictation"), action: onCancel)
+                                .disabled(pending).accessibilityIdentifier("keyboard.cancel")
+                        } else if active {
+                            tool("power", label: mText("Avsluta session", "End session"), action: onEnd)
+                                .disabled(pending).accessibilityIdentifier("keyboard.end")
+                        }
                     }
-                    .buttonStyle(MumlaStereoKeyStyle(isLatched: recording, height: compact ? 48 : 60) { pressed in
-                        if pressed { MumlaFeedback.press() }
-                    })
-                    .frame(width: dictationOnly ? (compact ? 72 : 96) : (compact ? 48 : 54))
-                    .disabled(fullAccess && active && (pending || ![.ready, .recording, .failed].contains(snapshot.phase)))
-                    .accessibilityLabel(!fullAccess || !active ? mText("Aktivera diktering", "Enable dictation") : recording ? mText("Stoppa diktering", "Stop dictation") : snapshot.phase == .failed && snapshot.canRetry ? mText("Försök igen", "Retry dictation") : mText("Spela in diktering", "Record dictation"))
-                    .accessibilityIdentifier("keyboard.record")
-                    if recording {
-                        tool("xmark", label: mText("Avbryt diktering", "Cancel dictation"), action: onCancel)
-                            .disabled(pending).accessibilityIdentifier("keyboard.cancel")
-                    } else if active {
-                        tool("power", label: mText("Avsluta session", "End session"), action: onEnd)
-                            .disabled(pending).accessibilityIdentifier("keyboard.end")
-                    }
-                }
-                if showActivationRequirement {
-                    activationRequirement(compact: compact)
-                } else {
-                    if !dictationOnly { suggestionStrip(compact: compact) }
-                    if let preview, !preview.isEmpty {
-                        HStack(spacing: 8) {
-                            Text(preview).mumlaFont(size: 12).lineLimit(1)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            tool("arrow.down.to.line", label: mText("Infoga transkript", "Insert transcript"), action: onInsert)
-                                .disabled(pending)
-                                .accessibilityIdentifier("keyboard.insert")
-                            tool("xmark", label: mText("Behåll i historiken", "Keep in history"), action: onCancel)
-                                .disabled(pending).accessibilityIdentifier("keyboard.keep")
-                        }.frame(height: 36)
-                    }
-                    if dictationOnly {
-                        dictationRow(compact: compact, gap: gap)
+                    if showActivationRequirement {
+                        activationRequirement(compact: compact)
                     } else {
+                        suggestionStrip(compact: compact)
+                        if let preview, !preview.isEmpty {
+                            HStack(spacing: 8) {
+                                Text(preview).mumlaFont(size: 12).lineLimit(1)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                tool("arrow.down.to.line", label: mText("Infoga transkript", "Insert transcript"), action: onInsert)
+                                    .disabled(pending)
+                                    .accessibilityIdentifier("keyboard.insert")
+                                tool("xmark", label: mText("Behåll i historiken", "Keep in history"), action: onCancel)
+                                    .disabled(pending).accessibilityIdentifier("keyboard.keep")
+                            }.frame(height: 36)
+                        }
                         typingKeys(width: geometry.size.width, compact: compact, gap: gap)
                     }
                 }
+                .padding(.horizontal, 6).padding(.vertical, compact ? 6 : 9)
+                .frame(maxWidth: 680).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
-            .padding(.horizontal, 6).padding(.vertical, compact ? 6 : 9)
-            .frame(maxWidth: 680).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
         .background(palette.panel).foregroundStyle(palette.ink)
         .environment(\.mumlaSkin, palette.skin)
@@ -197,6 +199,101 @@ public struct MumlaKeyboardView: View {
             }.buttonStyle(MumlaKeyStyle(radius: 5)).accessibilityLabel(mText("Punkt", "Period"))
             returnKey(compact: compact)
         }
+    }
+
+    /// Dictation-only surface: status display, one large record key with a plain-language label,
+    /// the result preview and a bottom input row. The input row stays visible in every state,
+    /// so the globe is never hidden behind help text.
+    private func dictationSurface(compact: Bool, gap: CGFloat) -> some View {
+        let keyHeight: CGFloat = compact ? 52 : 76
+        return VStack(spacing: compact ? 5 : 8) {
+            lcd(compact: compact)
+            if showActivationRequirement {
+                activationRequirement(compact: compact)
+            } else {
+                HStack(spacing: 8) {
+                    Button(action: recordTapped) {
+                        HStack(spacing: 10) {
+                            Image(systemName: recordSymbol)
+                                .font(.system(size: compact ? 19 : 24, weight: .semibold))
+                                .foregroundStyle(recording ? palette.recording : palette.accent)
+                            Text(recordTitle).mumlaFont(size: compact ? 14 : 16, weight: .semibold)
+                                .lineLimit(1).minimumScaleFactor(0.7)
+                        }
+                        .padding(.top, compact ? 8 : 10).padding(.horizontal, 10)
+                        .transaction { $0.animation = nil }
+                    }
+                    .buttonStyle(MumlaStereoKeyStyle(isLatched: recording, height: keyHeight) { pressed in
+                        if pressed { MumlaFeedback.press() }
+                    })
+                    .disabled(recordDisabled)
+                    .accessibilityLabel(recordAccessibilityLabel)
+                    .accessibilityIdentifier("keyboard.record")
+                    if recording {
+                        sideTool("xmark", label: mText("Avbryt diktering", "Cancel dictation"), height: keyHeight, action: onCancel)
+                            .disabled(pending).accessibilityIdentifier("keyboard.cancel")
+                    } else if active {
+                        sideTool("power", label: mText("Avsluta session", "End session"), height: keyHeight, action: onEnd)
+                            .disabled(pending).accessibilityIdentifier("keyboard.end")
+                    }
+                }
+                if let preview, !preview.isEmpty {
+                    HStack(spacing: 8) {
+                        Text(preview).mumlaFont(size: 12).lineLimit(1)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        tool("arrow.down.to.line", label: mText("Infoga transkript", "Insert transcript"), action: onInsert)
+                            .disabled(pending)
+                            .accessibilityIdentifier("keyboard.insert")
+                        tool("xmark", label: mText("Behåll i historiken", "Keep in history"), action: onCancel)
+                            .disabled(pending).accessibilityIdentifier("keyboard.keep")
+                    }.frame(height: 36)
+                }
+            }
+            Spacer(minLength: 0)
+            dictationRow(compact: compact, gap: gap)
+        }
+    }
+
+    private func recordTapped() {
+        if !fullAccess || !active { showActivationRequirement = true }
+        else { onRecord() }
+    }
+    private var recordDisabled: Bool {
+        fullAccess && active && (pending || ![.ready, .recording, .failed].contains(snapshot.phase))
+    }
+    private var recordSymbol: String {
+        if !fullAccess { return "lock.fill" }
+        if !active { return "mic.slash.fill" }
+        if pending || snapshot.phase == .transcribing || snapshot.phase == .preparing { return "ellipsis" }
+        if recording { return "stop.fill" }
+        if snapshot.phase == .failed && snapshot.canRetry { return "arrow.clockwise" }
+        if snapshot.phase == .result { return "checkmark" }
+        return "mic.fill"
+    }
+    private var recordTitle: String {
+        if !fullAccess { return mText("Slå på Full åtkomst", "Turn on Full Access") }
+        if !active { return mText("Starta session i Mumla", "Start a session in Mumla") }
+        if pending, pendingAction == .start { return mText("Startar mikrofonen …", "Starting microphone …") }
+        if pending { return mText("Väntar på Mumla …", "Waiting for Mumla …") }
+        if recording { return mText("Tryck för att sluta", "Tap to stop") }
+        switch snapshot.phase {
+        case .transcribing: return mText("Skriver …", "Transcribing …")
+        case .preparing: return mText("Förbereder …", "Preparing …")
+        case .result: return mText("Texten är klar", "Text ready")
+        case .failed: return snapshot.canRetry ? mText("Försök igen", "Try again") : mText("Tryck och prata", "Tap to talk")
+        case .ready, .inactive, .recording: return mText("Tryck och prata", "Tap to talk")
+        }
+    }
+    private var recordAccessibilityLabel: String {
+        if !fullAccess || !active { return mText("Aktivera diktering", "Enable dictation") }
+        if recording { return mText("Stoppa diktering", "Stop dictation") }
+        if snapshot.phase == .failed && snapshot.canRetry { return mText("Försök igen", "Retry dictation") }
+        return mText("Spela in diktering", "Record dictation")
+    }
+    private func sideTool(_ symbol: String, label: String, height: CGFloat, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 18, weight: .medium)).frame(width: 52, height: height - 6)
+        }.buttonStyle(MumlaKeyStyle(radius: 7)).accessibilityLabel(label)
     }
 
     /// Without letters the keyboard still provides input without Full Access (guideline 4.4.1):
@@ -298,27 +395,48 @@ public struct MumlaKeyboardView: View {
         }.padding(3).mumlaRecess(radius: 6).frame(height: compact ? 32 : 36)
     }
 
-    private func activationRequirement(compact: Bool) -> some View {
-        VStack(alignment: .leading, spacing: compact ? 8 : 12) {
-            Text(!fullAccess
-                ? mText("Aktivera Full åtkomst för Mumla under Inställningar → Allmänt → Tangentbord → Tangentbord.", "Enable Full Access for Mumla in Settings → General → Keyboard → Keyboards.")
-                : [notice ?? snapshot.error,
-                   mText("Öppna Mumla, tryck på tangentbordsikonen och välj Starta session. Eller använd Mumlas widget eller genväg. Gå sedan tillbaka hit.", "Open Mumla, tap the keyboard icon and choose Start session. Or use Mumla's widget or shortcut. Then return here.")]
-                    .compactMap { $0 }.joined(separator: "\n\n"))
-                .mumlaFont(size: compact ? 11 : 13)
-                // The lower dictation-only surface scales the help text instead of pushing the globe out.
-                .fixedSize(horizontal: false, vertical: !dictationOnly)
-                .minimumScaleFactor(dictationOnly ? 0.7 : 1)
-                .accessibilityIdentifier("keyboard.activationMessage")
-            Spacer(minLength: 0)
-            HStack {
-                nextKeyboard.frame(width: 38, height: 36).mumlaSurface(radius: 5)
-                Spacer()
+    @ViewBuilder private func activationRequirement(compact: Bool) -> some View {
+        if dictationOnly {
+            // The globe stays in the bottom row, so the help only needs a close control.
+            HStack(alignment: .top, spacing: 8) {
+                Text(activationMessage)
+                    .mumlaFont(size: compact ? 11 : 13)
+                    .minimumScaleFactor(0.7)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("keyboard.activationMessage")
                 tool("xmark", label: mText("Stäng", "Close")) { showActivationRequirement = false }
                     .accessibilityIdentifier("keyboard.activationClose")
-            }.layoutPriority(dictationOnly ? 1 : 0)
-        }.padding(12).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            .mumlaRecess(radius: 7)
+            }.padding(compact ? 8 : 10).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .mumlaRecess(radius: 7)
+        } else {
+            VStack(alignment: .leading, spacing: compact ? 8 : 12) {
+                Text(activationMessage)
+                    .mumlaFont(size: compact ? 11 : 13)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("keyboard.activationMessage")
+                Spacer(minLength: 0)
+                HStack {
+                    nextKeyboard.frame(width: 38, height: 36).mumlaSurface(radius: 5)
+                    Spacer()
+                    tool("xmark", label: mText("Stäng", "Close")) { showActivationRequirement = false }
+                        .accessibilityIdentifier("keyboard.activationClose")
+                }
+            }.padding(12).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                .mumlaRecess(radius: 7)
+        }
+    }
+
+    private var activationMessage: String {
+        if !fullAccess {
+            return mText("Slå på Full åtkomst för Mumla under Inställningar → Allmänt → Tangentbord → Tangentbord. Den behövs bara för att prata med Mumla-appen på enheten.",
+                         "Turn on Full Access for Mumla in Settings → General → Keyboard → Keyboards. Mumla uses it only to talk to the Mumla app on this device.")
+        }
+        let steps = dictationOnly
+            ? mText("1. Öppna Mumla och välj Starta session (eller använd widgeten eller Åtgärdsknappen).\n2. Gå tillbaka hit och tryck på mikrofonen. Sessionen räcker i den tid du valt.",
+                    "1. Open Mumla and choose Start session (or use the widget or the Action button).\n2. Come back here and tap the microphone. The session lasts for the time you chose.")
+            : mText("Öppna Mumla, tryck på tangentbordsikonen och välj Starta session. Eller använd Mumlas widget eller genväg. Gå sedan tillbaka hit.",
+                    "Open Mumla, tap the keyboard icon and choose Start session. Or use Mumla's widget or shortcut. Then return here.")
+        return [notice ?? snapshot.error, steps].compactMap { $0 }.joined(separator: "\n\n")
     }
 
     private func lcd(compact: Bool) -> some View {
