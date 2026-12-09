@@ -1,5 +1,25 @@
 # Full-Capability Mac Distribution
 
+## Dictation Modes And Command Mode Beta: 2026-12-09
+
+- Universal direct `1.0.1 (56)` is published as a prerelease in both public
+  repositories from `c15079a` (PR #22 dictation modes, PR #25 paste fix,
+  PR #23 Command Mode). Exact-source Contributor CI `48260981624` passed.
+- Local checks: 480 Swift tests, 468 passed, 12 optional model/hardware skips,
+  0 failures. iOS, Mac and Watch builds pass. The real Qwen3.5 4B model passed
+  6 of 6 rewrite cases and 6 of 6 Command Mode cases. On the release Mac the
+  owner checked paste into Electron apps and Command Mode by hand while the
+  system-wide Accessibility query still failed (kAXErrorCannotComplete).
+- Apple notarization `5faf156f-7352-477e-8aad-7a1fde1aaf18` was Accepted.
+- ZIP size: 38,411,559 bytes. SHA-256:
+  `0904ff7b19dc842d5261901c13b6dede973584861b96c56b9491e14987547b80`.
+  Anonymous downloads from both repositories match. Feed commit `7b018fd` is
+  live and byte-identical to signed staging. Ed25519 and download checks pass
+  for builds 56, 55 and 54.
+- The website still links to build 55. Its update to build 56 is tested
+  (21 unit and 48 browser checks) but not deployed.
+  [Download and testing notes](https://github.com/simonbromander/Mumla-Releases/releases/tag/macos-1.0.1-56).
+
 ## AirPods Sound And Guided Setup Beta: 2026-12-09
 
 - Universal direct `1.0.1 (55)` is published as a prerelease in both public
