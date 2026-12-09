@@ -52,6 +52,7 @@
 		48514AC3AAE3B3C6A7079B67 /* MumlaAudio in Frameworks */ = {isa = PBXBuildFile; productRef = EFB00119B59B4D953642BF86 /* MumlaAudio */; };
 		497FBD9C8D95567A213457FE /* KeyboardAudioCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23B41E011FCC4BFABC9BFDC0 /* KeyboardAudioCapture.swift */; };
 		4BD34DE07A2E83C28BC39532 /* LaunchAtLoginController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A432FF30D74178468BEBF0F3 /* LaunchAtLoginController.swift */; };
+		4BDA25B003CAB781F6706F0B /* DictationModes.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE2BBF5001CD571DFEAB6860 /* DictationModes.swift */; };
 		4C360FB45B6D0C7DBACB2491 /* ClipboardTextInserter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9ED87806BE4C21D18F289C16 /* ClipboardTextInserter.swift */; };
 		4E2291D64BBE014A4FF6BE7D /* MumlaHomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6EBC9893C10E28C33680B55C /* MumlaHomeView.swift */; };
 		4EBDD6C2EDE4DD83B5E10F48 /* MacUpdateController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04055FB8BA15C8D1036D8CD3 /* MacUpdateController.swift */; };
@@ -116,13 +117,14 @@
 		A574CF983F6E06E20756689C /* HotkeyEventSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 739B2F5F9F0924ABC72E981F /* HotkeyEventSource.swift */; };
 		A774592AA706D3097154EC0B /* MacUpdateController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04055FB8BA15C8D1036D8CD3 /* MacUpdateController.swift */; };
 		AB430B189C9A32DF244889A0 /* DictationTextSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 574825760B4AA0CCE3E34EBE /* DictationTextSettingsView.swift */; };
-		FBDF35BF000AF08384B37985 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 519A2842446BC1359D62140E /* Sparkle */; };
+		AB50753B1C10A8B250E4FC39 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 519A2842446BC1359D62140E /* Sparkle */; };
 		ABD30B6FE86268ED77F7D69C /* MumlaCore in Frameworks */ = {isa = PBXBuildFile; productRef = 0DDCBC9B5E04500DC92D19F9 /* MumlaCore */; };
 		AD90C06988792860C1D9F6FD /* PillView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 749B69E10CE6D1D7FC443EBA /* PillView.swift */; };
 		B178E5CFEB4F463216BF75A7 /* ClipboardTextInserter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9ED87806BE4C21D18F289C16 /* ClipboardTextInserter.swift */; };
 		B1A69163F5CF86596ACBBC69 /* MeetingCalendarContext.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB63D05E808CF0DD1A243ABA /* MeetingCalendarContext.swift */; };
 		B1EACA8B325A7F65A46941CA /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = BCBFDE2D6BF81C78A8F44D2F /* Assets.xcassets */; };
 		B20D8AB68B32ABBAD570899A /* AccessibilityPermission.swift in Sources */ = {isa = PBXBuildFile; fileRef = D98CC6F600C41A98D21E9289 /* AccessibilityPermission.swift */; };
+		B226A1B50DC190CEED4E5C37 /* DictationModes.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE2BBF5001CD571DFEAB6860 /* DictationModes.swift */; };
 		B300AA5D46F982F27219F3C2 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 92571BD96423422D811E989B /* Assets.xcassets */; };
 		B33F4A42FD76B79E24A87623 /* MacUpdateController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04055FB8BA15C8D1036D8CD3 /* MacUpdateController.swift */; };
 		B35A13B0268D4F610D5B8C38 /* PillView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 749B69E10CE6D1D7FC443EBA /* PillView.swift */; };
@@ -167,6 +169,7 @@
 		EE682612198EE74FCD9A9D10 /* HotkeyEventSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 739B2F5F9F0924ABC72E981F /* HotkeyEventSource.swift */; };
 		F08B744DD77F2B09688E9620 /* LaunchAtLoginController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A432FF30D74178468BEBF0F3 /* LaunchAtLoginController.swift */; };
 		F1A7C237A77AB642C954173A /* MeetingPromptWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2671ACB896D9C341F33928B5 /* MeetingPromptWindowController.swift */; };
+		F33739A189BC744DEC4B3DE4 /* DictationModes.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE2BBF5001CD571DFEAB6860 /* DictationModes.swift */; };
 		F4795EF91F3269F66FC6F5EF /* MeetingDetectionSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 937D91D3294555A17A37F970 /* MeetingDetectionSettingsView.swift */; };
 		F5ECDF228D2E36ACAC3ABC7C /* MeetingActivityMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5594704C0F19ADEF08D92B7C /* MeetingActivityMonitor.swift */; };
 		F6BB33EB8DA3043C0153E813 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 92571BD96423422D811E989B /* Assets.xcassets */; };
@@ -333,6 +336,7 @@
 		D98CC6F600C41A98D21E9289 /* AccessibilityPermission.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccessibilityPermission.swift; sourceTree = "<group>"; };
 		DBC971AD704B578EC7A20BBC /* MumlaMacUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MumlaMacUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		DE0C3F8DC853DBE2181553E6 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		DE2BBF5001CD571DFEAB6860 /* DictationModes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationModes.swift; sourceTree = "<group>"; };
 		E17F216D3C2376C3B2F82E42 /* MumlaWidgets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = MumlaWidgets.entitlements; sourceTree = "<group>"; };
 		E8872258132BA6AB31FED6E5 /* KeyboardViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardViewController.swift; sourceTree = "<group>"; };
 		E8C8EAC8BCA99267DCFC8585 /* MumlaUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = MumlaUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -396,7 +400,7 @@
 				D252C9BE4F6BDE0A919FFE30 /* MumlaUI in Frameworks */,
 				5F0FAEAF7752016AE5C97F67 /* MumlaFormatting in Frameworks */,
 				FBDF35BF000AF08384B37985 /* MumlaAirband in Frameworks */,
-				FBDF35BF000AF08384B37985 /* Sparkle in Frameworks */,
+				AB50753B1C10A8B250E4FC39 /* Sparkle in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -549,6 +553,7 @@
 				4F714EC45E778208073B7D48 /* AppUpdateInstallGate.swift */,
 				9ED87806BE4C21D18F289C16 /* ClipboardTextInserter.swift */,
 				F83421D0E2282A956B0582B1 /* ControlHotkeyMonitor.swift */,
+				DE2BBF5001CD571DFEAB6860 /* DictationModes.swift */,
 				314688E01B8D2AAC68A9A06F /* DictationSetupView.swift */,
 				574825760B4AA0CCE3E34EBE /* DictationTextSettingsView.swift */,
 				4D2599F6380447F5D512C92F /* DJIMicButtonMonitor.swift */,
@@ -969,17 +974,17 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				C8A7C6C1CFBEB957E9A70E84 /* Mumla */,
-				F0BC92DF48E9B30C71E5BECC /* MumlaIOSTests */,
-				8E7A10A7CA10C460A1FF55C0 /* MumlaKeyboard */,
-				45A5202F9C883FE1B67273FE /* MumlaMac */,
-				CFCEC58692639870835ABD2F /* MumlaMacDirect */,
 				C9A6132E738F2F2CD72BA9D1 /* MumlaMacUITestHost */,
 				82743C2A18831A11CA481983 /* MumlaMacUITests */,
-				437EA56A822C97529DC23F62 /* MumlaUITests */,
-				2741029182756B6D80674DFD /* MumlaWatch */,
 				486443F807FE7C15FCFA5FEA /* MumlaWatchTests */,
+				2741029182756B6D80674DFD /* MumlaWatch */,
+				8E7A10A7CA10C460A1FF55C0 /* MumlaKeyboard */,
 				C7C4FD593979683E8896F3EC /* MumlaWidgets */,
+				437EA56A822C97529DC23F62 /* MumlaUITests */,
+				F0BC92DF48E9B30C71E5BECC /* MumlaIOSTests */,
+				45A5202F9C883FE1B67273FE /* MumlaMac */,
+				CFCEC58692639870835ABD2F /* MumlaMacDirect */,
+				C8A7C6C1CFBEB957E9A70E84 /* Mumla */,
 			);
 		};
 /* End PBXProject section */
@@ -1062,6 +1067,7 @@
 				4C360FB45B6D0C7DBACB2491 /* ClipboardTextInserter.swift in Sources */,
 				065760EDCEF33AA9175A54F5 /* ControlHotkeyMonitor.swift in Sources */,
 				BAF45AE8EA58B812265D4A8B /* DJIMicButtonMonitor.swift in Sources */,
+				B226A1B50DC190CEED4E5C37 /* DictationModes.swift in Sources */,
 				2001E74A4257C4560EC87B6F /* DictationSetupView.swift in Sources */,
 				0B97F87ED414D91AEFBF762E /* DictationTextSettingsView.swift in Sources */,
 				B7A29B34EE46B28B15AE4581 /* FocusedFieldEditObserver.swift in Sources */,
@@ -1134,6 +1140,7 @@
 				B178E5CFEB4F463216BF75A7 /* ClipboardTextInserter.swift in Sources */,
 				8D21E56A7219FD07FA82F3C8 /* ControlHotkeyMonitor.swift in Sources */,
 				C67B82CC02F563121F91DD18 /* DJIMicButtonMonitor.swift in Sources */,
+				F33739A189BC744DEC4B3DE4 /* DictationModes.swift in Sources */,
 				BF0863EBC883769F34738E85 /* DictationSetupView.swift in Sources */,
 				73806FCAE5512A84589F2B2A /* DictationTextSettingsView.swift in Sources */,
 				473C42F2AC0C7693A19D7FC7 /* FocusedFieldEditObserver.swift in Sources */,
@@ -1195,6 +1202,7 @@
 				81F1DC32ADD15685188CDD18 /* ClipboardTextInserter.swift in Sources */,
 				02669D6FEE2591498532D9E5 /* ControlHotkeyMonitor.swift in Sources */,
 				C20D55866B15D69952488F03 /* DJIMicButtonMonitor.swift in Sources */,
+				4BDA25B003CAB781F6706F0B /* DictationModes.swift in Sources */,
 				4FBEB1A1E765FA6A19F10590 /* DictationSetupView.swift in Sources */,
 				AB430B189C9A32DF244889A0 /* DictationTextSettingsView.swift in Sources */,
 				C2BE52AF10B2327351D27901 /* FocusedFieldEditObserver.swift in Sources */,

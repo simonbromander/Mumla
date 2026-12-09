@@ -155,6 +155,19 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         languageItem.submenu = languageMenu
         menu.addItem(languageItem)
 
+        let modeMenu = NSMenu()
+        for style in DictationStyle.allCases {
+            let item = menuItem(style.title, action: #selector(selectDictationStyle(_:)))
+            item.representedObject = style.rawValue
+            item.image = NSImage(systemSymbolName: style.symbol, accessibilityDescription: nil)
+            item.toolTip = style.explanation
+            item.state = coordinator.settings.dictationStyle == style ? .on : .off
+            modeMenu.addItem(item)
+        }
+        let modeItem = NSMenuItem(title: mText("Standardläge", "Default Mode"), action: nil, keyEquivalent: "")
+        modeItem.submenu = modeMenu
+        menu.addItem(modeItem)
+
         let microphoneMenu = NSMenu()
         microphoneMenu.autoenablesItems = false
         let pinned = coordinator.settings.pinnedInputDevice
@@ -262,6 +275,11 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
             let mode = LanguageMode(rawValue: rawValue)
         else { return }
         coordinator.setLanguageMode(mode)
+    }
+
+    @objc private func selectDictationStyle(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let style = DictationStyle(rawValue: raw) else { return }
+        coordinator.setDictationStyle(style)
     }
 
     @objc private func selectMicrophone(_ sender: NSMenuItem) {

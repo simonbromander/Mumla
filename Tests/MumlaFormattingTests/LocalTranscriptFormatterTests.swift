@@ -127,3 +127,71 @@ final class LocalTranscriptFormatterTests: XCTestCase, @unchecked Sendable {
         }
     }
 }
+
+final class DictationStyleFormatterTests: XCTestCase, @unchecked Sendable {
+    private actor Recorder {
+        var requests: [LocalTextGenerationRequest] = []
+        func add(_ request: LocalTextGenerationRequest) { requests.append(request) }
+    }
+
+    func testOriginalModeNeverRunsTheModel() async {
+        let formatter = LocalTranscriptFormatter(availability: { _ in .available }, generate: { _ in
+            XCTFail("Original mode must not run the model")
+            return "changed"
+        })
+        let result = await formatter.format("hej Anna", language: .swedish, foreground: true, style: .original)
+        XCTAssertEqual(result.text, "hej Anna")
+        XCTAssertEqual(result.status, .unchanged)
+    }
+
+    func testRewritingModesUseRewriteInstructionsAndCheck() async {
+        let recorder = Recorder()
+        let input = "eh hej Anna vi ses ses imorgon klockan 10"
+        let rewrite = "Hej Anna! Vi ses imorgon klockan 10."
+        let formatter = LocalTranscriptFormatter(availability: { _ in .available }, generate: { request in
+            await recorder.add(request)
+            return rewrite
+        })
+        let result = await formatter.format(input, language: .swedish, foreground: true, stylePrompt: "Keep every word.", style: .message)
+        XCTAssertEqual(result.text, rewrite)
+        XCTAssertEqual(result.status, .formatted)
+        let request = await recorder.requests.first
+        XCTAssertEqual(request?.style, .message)
+        XCTAssertEqual(request?.stylePrompt, "A short chat message.")
+        let instructions = request.map(LocalTranscriptFormatter.instructions(for:)) ?? ""
+        XCTAssertTrue(instructions.contains("Remove filler words"))
+        XCTAssertFalse(instructions.contains("Preserve every word"))
+        // The same rewrite fails the word-preserving check of the Clean mode.
+        let clean = await formatter.format(input, language: .swedish, foreground: true, style: .clean)
+        XCTAssertEqual(clean.status, .unsafeOutput)
+        XCTAssertEqual(clean.text, input)
+    }
+
+    func testUnsafeRewriteKeepsTheOriginal() async {
+        let input = "vi kan ses imorgon klockan 10"
+        let formatter = LocalTranscriptFormatter(availability: { _ in .available }, generate: { _ in "Vi kan inte ses imorgon klockan 10." })
+        let result = await formatter.format(input, language: .swedish, foreground: true, style: .email)
+        XCTAssertEqual(result.text, input)
+        XCTAssertEqual(result.status, .unsafeOutput)
+    }
+
+    func testListModeAsksForBulletsAndKeepsWords() async {
+        let recorder = Recorder()
+        let formatter = LocalTranscriptFormatter(availability: { _ in .available }, generate: { request in
+            await recorder.add(request)
+            return "- Köp mjölk\n- Hämta paket"
+        })
+        let result = await formatter.format("köp mjölk hämta paket", language: .swedish, foreground: true, style: .list)
+        XCTAssertEqual(result.status, .formatted)
+        let prompt = await recorder.requests.first?.stylePrompt ?? ""
+        XCTAssertTrue(prompt.contains("bullet list"))
+    }
+
+    func testEmailInstructionsDifferFromMessage() {
+        let message = LocalTranscriptFormatter.rewriteInstructions(style: .message, language: .swedish)
+        let email = LocalTranscriptFormatter.rewriteInstructions(style: .email, language: .swedish)
+        XCTAssertTrue(email.contains("email body"))
+        XCTAssertTrue(message.contains("chat message"))
+        XCTAssertTrue(email.contains("sv_SE"))
+    }
+}

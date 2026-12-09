@@ -93,6 +93,16 @@ final class AppCoordinator: ObservableObject {
     @Published private(set) var inputDevices: [AudioInputDevice] = []
     @Published private(set) var isFormattingDictation = false
     @Published private(set) var dictationFormattingStatus: String?
+    /// The mode for the dictation in progress. Set when recording starts, changeable from the pill.
+    @Published private(set) var activeDictationStyle: DictationStyle = .original
+    /// The app the dictation will paste into. Nil when Mumla itself is in front.
+    @Published private(set) var dictationApp: DictationApp?
+
+    /// The recorder pill shows mode keys while a dictation records. Meetings and the minimal overlay do not.
+    var showsDictationModes: Bool {
+        guard !isMeetingActive, settings.dictationOverlayStyle == .recorder else { return false }
+        switch pillState { case .listening, .handsFree: return activeMode != nil; default: return false }
+    }
     @Published private(set) var appleTextModelAvailability: FormattingAvailability = .modelNotReady
     private(set) var lastRecordingStartupMilliseconds: Double?
     private(set) var isInstallingAppUpdate = false
@@ -448,20 +458,21 @@ final class AppCoordinator: ObservableObject {
                 text: text,
                 language: resolvedLanguage,
                 durationMilliseconds: durationMilliseconds
-            ), target: insertionTarget)
+            ), target: insertionTarget, style: activeDictationStyle)
         } catch {
             showError(error.localizedDescription)
         }
     }
 
-    func completeDictation(_ original: DictationRecord, target: FocusedTextTargetSnapshot?) async throws {
+    func completeDictation(_ original: DictationRecord, target: FocusedTextTargetSnapshot?, style: DictationStyle? = nil) async throws {
+        let style = style ?? settings.dictationStyle
         inFlightOperations += 1
         defer { inFlightOperations -= 1 }
         history = try historyStore.append(original)
         updateLastLanguage(original.language)
         dictationFormattingStatus = nil
         var record = original
-        if settings.formatDictationBeforePasting {
+        if style.usesTextModel {
             isFormattingDictation = true
             pillState = .transcribing
             showPill?()
@@ -469,7 +480,7 @@ final class AppCoordinator: ObservableObject {
             let prompt = textPreferences.string(forKey: LocalTextPreferences.formattingKey) ?? ""
             let task = Task {
                 // A user-triggered dictation is explicit work even when another app owns focus.
-                await formatter.format(original.text, language: original.language, foreground: true, stylePrompt: prompt)
+                await formatter.format(original.text, language: original.language, foreground: true, stylePrompt: prompt, style: style)
             }
             formattingTask = task
             let result = await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
@@ -482,10 +493,11 @@ final class AppCoordinator: ObservableObject {
                 scheduleHidePill()
                 return
             }
-            dictationFormattingStatus = formattingStatusText(result.status)
+            dictationFormattingStatus = formattingStatusText(result.status, style: style)
             if result.status == .formatted {
                 do {
-                    let updated = try historyStore.applyFormatting(recordID: original.id, expectedText: original.text, formattedText: result.text)
+                    let updated = try historyStore.applyFormatting(recordID: original.id, expectedText: original.text,
+                                                                  formattedText: result.text, rewrite: style.rewritesWords)
                     if let formatted = updated.first(where: { $0.id == original.id }) {
                         history = updated
                         record = formatted
@@ -499,8 +511,12 @@ final class AppCoordinator: ObservableObject {
         presentInsertion(await inserter.insert(record.text, target: target), record: record)
     }
 
-    private func formattingStatusText(_ status: FormattingStatus) -> String {
+    private func formattingStatusText(_ status: FormattingStatus, style: DictationStyle) -> String {
         switch status {
+        case .formatted where style.rewritesWords:
+            mText("Omskrivet som \(style.title.lowercased()). Originalet finns i historiken.", "Rewritten as \(style.title.lowercased()). Original saved in History.")
+        case .unsafeOutput where style.rewritesWords:
+            mText("Omskrivningen ändrade fakta eller namn. Använder originalet.", "The rewrite changed facts or names. Using the original.")
         case .formatted: mText("Formaterat före inklistring", "Formatted before pasting")
         case .unchanged: mText("Modellen returnerade oförändrad text", "Model returned unchanged text")
         case .unavailable(let reason): reason.textModelStatus + " " + mText("Använder originalet.", "Using the original.")
@@ -653,11 +669,50 @@ final class AppCoordinator: ObservableObject {
         guard settings.formatDictationBeforePasting != enabled else { return }
         var updated = settings
         updated.formatDictationBeforePasting = enabled
+        saveDictationSettings(updated)
+    }
+
+    /// The mode for apps without their own mode.
+    func setDictationStyle(_ style: DictationStyle) {
+        guard settings.dictationStyle != style else { return }
+        var updated = settings
+        updated.dictationStyle = style
+        // An app that used the new default no longer needs its own entry.
+        updated.appDictationStyles = updated.appDictationStyles.filter { $0.value != style }
+        saveDictationSettings(updated)
+    }
+
+    func setAppDictationStyle(_ style: DictationStyle, bundleIdentifier: String) {
+        var updated = settings
+        updated.appDictationStyles[bundleIdentifier] = style == settings.dictationStyle ? nil : style
+        guard updated != settings else { return }
+        saveDictationSettings(updated)
+    }
+
+    func removeAppDictationStyle(bundleIdentifier: String) {
+        guard settings.appDictationStyles[bundleIdentifier] != nil else { return }
+        var updated = settings
+        updated.appDictationStyles[bundleIdentifier] = nil
+        saveDictationSettings(updated)
+    }
+
+    /// Changes the mode of the dictation in progress and remembers it for the target app.
+    /// Choosing the default mode removes the app's own entry.
+    func selectDictationStyle(_ style: DictationStyle) {
+        activeDictationStyle = style
+        guard let app = dictationApp else { return }
+        var updated = settings
+        updated.appDictationStyles[app.bundleIdentifier] = style == settings.dictationStyle ? nil : style
+        guard updated != settings else { return }
+        saveDictationSettings(updated)
+    }
+
+    private func saveDictationSettings(_ updated: AppSettings) {
         do {
             try settingsStore.save(updated)
             settings = updated
             dictationFormattingStatus = nil
-        } catch { statusText = "Settings save failed" }
+        } catch { statusText = mText("Inställningen kunde inte sparas", "Couldn't save the setting") }
     }
 
     func setTextModelProvider(_ provider: TextModelProvider) {
@@ -1078,6 +1133,8 @@ final class AppCoordinator: ObservableObject {
         lastRecordingStartedEarly = early
         activeMode = mode
         recordingStartedAt = startedAt
+        dictationApp = DictationApp.target(processID: insertionTarget?.processID)
+        activeDictationStyle = settings.dictationStyle(forApp: dictationApp?.bundleIdentifier)
         waveformSamples = Array(repeating: 0, count: 43)
         pillState = mode == .quick ? .listening(elapsedSeconds: 0) : .handsFree(elapsedSeconds: 0)
         showPill?()
@@ -1145,6 +1202,9 @@ final class AppCoordinator: ObservableObject {
     func prepareRecordingSnapshot() {
         pillState = .listening(elapsedSeconds: 17)
         waveformSamples = (0..<43).map { 0.12 + abs(sin(Double($0) * 0.7)) * 0.75 }
+        activeMode = .quick
+        dictationApp = DictationApp(bundleIdentifier: "com.tinyspeck.slackmacgap", name: "Slack")
+        activeDictationStyle = .message
     }
     #endif
 }
