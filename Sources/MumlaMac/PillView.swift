@@ -101,7 +101,8 @@ struct PillView: View {
                  ?? mText("Markera text i ett textfält först.", "Select text in a text field first."))
                 .mumlaFont(size: 11)
                 .lineLimit(1).truncationMode(.tail)
-                .foregroundStyle(selection == nil ? palette.secondary : palette.lcdInk)
+                // Muted LCD ink, not the window grey: grey on the sage display is unreadable in dark mode.
+                .foregroundStyle(selection == nil ? palette.lcdInk.opacity(0.75) : palette.lcdInk)
                 .padding(.horizontal, 10)
                 .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
                 .background(RoundedRectangle(cornerRadius: 7).fill(
@@ -205,7 +206,7 @@ struct PillView: View {
                 Button { coordinator.copyPillTranscript() } label: {
                     Label(mText("Kopiera", "Copy"), systemImage: copied ? "checkmark" : "doc.on.doc")
                         .padding(.horizontal, 16).frame(height: 44)
-                }.buttonStyle(MumlaKeyStyle()).accessibilityLabel(mText("Kopiera transkript", "Copy transcript"))
+                }.buttonStyle(MumlaKeyStyle(prominent: true)).accessibilityLabel(mText("Kopiera transkript", "Copy transcript"))
             }
         }
     }

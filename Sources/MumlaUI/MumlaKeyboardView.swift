@@ -468,7 +468,10 @@ public struct MumlaKeyboardView: View {
                         .multilineTextAlignment(.trailing).frame(width: 50)
                 } else { Text("SV / 01").mumlaFont(size: 9) }
             }
-            if recording && !pending { MumlaWaveform(samples: samples, active: true).frame(height: compact ? 12 : 20) }
+            if recording && !pending {
+                // LCD ink keeps the bars visible: the accent green has almost no contrast on the dark-mode display.
+                MumlaWaveform(samples: samples, active: true, ink: palette.lcdInk).frame(height: compact ? 12 : 20)
+            }
             else {
                 Text(notice ?? detail).mumlaFont(size: 10).lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
