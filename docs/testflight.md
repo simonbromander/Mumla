@@ -9,6 +9,31 @@ Mumla iOS and macOS use the preserved App Store bundle identity:
   replacing this legacy companion identifier, even when earlier rebuilt iOS
   packages omitted the Watch app.
 
+## Verified iOS Release 40: 2026-12-09
+
+- Source `55c28417ca944ce4027bd5e8f8babaa230fc9962` is main after PR #27 (UI
+  tidy-up: empty-state actions in History and Dictionary, Clear search, a
+  readable keyboard waveform in dark mode, accent labels on main actions, and
+  Mac-only pill and Settings changes). Same dictation-only keyboard as build 39,
+  so internal TestFlight only. No new provider, permission or data sharing.
+- Locally on the identical PR head tree, 481 package tests (12 optional skips)
+  and the iOS Simulator build passed; PR #27 CI passed on its second run after
+  one timing flake in `TranscriptMenuTests`. The Xcode UI test suites were not
+  run. Empty-state keys were checked in the Simulator; device behaviour is not
+  established by Simulator checks.
+- Archive signature verified; app, keyboard and widget extensions are build 40
+  with `get-task-allow=false`. Apple accepted the upload at
+  `2026-12-09T12:17:52Z`; processing completed at `2026-12-09T12:19:57Z`.
+  Build `f61bb2f5-b95f-4a4e-83e7-cabea2383c8a` was independently verified
+  VALID / IN_BETA_TESTING at `2026-12-09T12:21:29Z`. Existing internal Test and
+  Friends groups both include it, with no new audience. External review and a
+  public App Store submission were not requested or made.
+- Swedish/English notes from `fastlane/testflight/ios-1.0.1-40.json` were saved
+  and read back at `2026-12-09T12:20:13Z`. IPA SHA-256:
+  `ab28084614e18beca287bf9a004e18532a9784b02f5c004307a47bd72da7fe66`.
+  Logs use `.build/ios40-*`. The first signed build attempt stopped before
+  upload because the shell had no UTF-8 locale; the rerun used `LC_ALL=en_US.UTF-8`.
+
 ## Verified iOS Release 39: 2026-12-09
 
 - Source `c9aa75d9f68d7e78b7c9a2cc43e2b8ac5306d608` is main after PR #24
