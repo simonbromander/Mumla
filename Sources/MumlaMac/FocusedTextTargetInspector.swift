@@ -54,6 +54,19 @@ enum FocusedTextTargetInspector {
         return NSRange(location: range.location, length: range.length)
     }
 
+    /// The selected text in the target field, for Command Mode. Nil when nothing is selected
+    /// or when the app does not report its selection to Accessibility.
+    static func selectedText(for target: FocusedTextTargetSnapshot) -> String? {
+        guard isFocused(target) else { return nil }
+        if let text = stringAttribute(kAXSelectedTextAttribute, from: target.element),
+           !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return text }
+        guard let range = selectedRange(for: target), range.length > 0,
+              let value = textValue(from: target.element) as NSString?,
+              NSMaxRange(range) <= value.length else { return nil }
+        let text = value.substring(with: range)
+        return text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : text
+    }
+
     /// - Parameter timeout: Caps each Accessibility query so a hung app cannot stall the caller.
     static func inspect(timeout: Float? = nil) -> FocusedTextTarget {
         if IsSecureEventInputEnabled() {

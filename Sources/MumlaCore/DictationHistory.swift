@@ -144,16 +144,32 @@ public final class DictationHistoryStore: @unchecked Sendable {
             let accepted = rewrite
                 ? TranscriptRewritePolicy.accepts(original: expectedText, rewritten: formattedText)
                 : TranscriptFormattingPolicy.accepts(original: expectedText, formatted: formattedText)
-            guard let index = records.firstIndex(where: { $0.id == recordID }),
-                  records[index].text == expectedText, accepted else {
-                throw TranscriptCorrectionError.transcriptChanged
-            }
-            if records[index].originalText == nil { records[index].originalText = expectedText }
-            records[index].text = formattedText
-            records[index].summary = nil
-            try JSONEncoder.prettyMumla.encode(records).write(to: fileURL, options: .atomic)
-            return records
+            return try replaceText(in: &records, recordID: recordID, expectedText: expectedText,
+                                   newText: formattedText, accepted: accepted)
         }
+    }
+
+    /// Saves a Command Mode edit. The record holds the selected text, which stays as the original.
+    @discardableResult
+    public func applyCommandEdit(recordID: UUID, selection: String, editedText: String) throws -> [DictationRecord] {
+        try lock.withLock {
+            var records = try JSONDecoder().decode([DictationRecord].self, from: Data(contentsOf: fileURL))
+            return try replaceText(in: &records, recordID: recordID, expectedText: selection, newText: editedText,
+                                   accepted: CommandEditPolicy.accepts(selection: selection, edited: editedText))
+        }
+    }
+
+    private func replaceText(in records: inout [DictationRecord], recordID: UUID, expectedText: String,
+                             newText formattedText: String, accepted: Bool) throws -> [DictationRecord] {
+        guard let index = records.firstIndex(where: { $0.id == recordID }),
+              records[index].text == expectedText, accepted else {
+            throw TranscriptCorrectionError.transcriptChanged
+        }
+        if records[index].originalText == nil { records[index].originalText = expectedText }
+        records[index].text = formattedText
+        records[index].summary = nil
+        try JSONEncoder.prettyMumla.encode(records).write(to: fileURL, options: .atomic)
+        return records
     }
 
     @discardableResult

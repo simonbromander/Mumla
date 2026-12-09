@@ -143,17 +143,24 @@ struct DictationGestureGuide: View {
     let triggerKey: DictationTriggerKey
 
     var body: some View {
-        HStack(spacing: 18) {
-            item(mText("Håll och prata", "Hold and talk"), keys: [keyName])
-            item(mText("Handsfree", "Hands-free"), keys: [keyName, keyName])
-            item(mText("Avbryt", "Cancel"), keys: ["esc"])
+        // Full labels when they fit; otherwise short labels, so no label is cut off.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 16) { items(short: false) }
+            HStack(spacing: 12) { items(short: true) }
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(mText(
-            "Håll \(keyName) i valfri app och prata. Tryck två gånger för handsfree. Escape avbryter.",
-            "Hold \(keyName) in any app and talk. Press twice for hands-free. Escape cancels."
+            "Håll \(keyName) i valfri app och prata. Tryck två gånger för handsfree. Håll Shift och \(keyName) för att redigera markerad text. Escape avbryter.",
+            "Hold \(keyName) in any app and talk. Press twice for hands-free. Hold Shift and \(keyName) to edit selected text. Escape cancels."
         ))
+    }
+
+    @ViewBuilder private func items(short: Bool) -> some View {
+        item(short ? mText("Prata", "Talk") : mText("Håll och prata", "Hold and talk"), keys: [keyName])
+        item(mText("Handsfree", "Hands-free"), keys: [keyName, keyName])
+        item(short ? mText("Redigera", "Edit") : mText("Redigera markering", "Edit selection"), keys: ["⇧", keyName])
+        item(mText("Avbryt", "Cancel"), keys: ["esc"])
     }
 
     private var keyName: String {
@@ -164,6 +171,7 @@ struct DictationGestureGuide: View {
         HStack(spacing: 6) {
             ForEach(Array(keys.enumerated()), id: \.offset) { _, key in MumlaKeyCap(key) }
             Text(title).mumlaFont(size: 12).foregroundStyle(palette.secondary)
+                .fixedSize()
         }
     }
 }
