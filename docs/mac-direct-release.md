@@ -16,8 +16,10 @@
   Anonymous downloads from both repositories match. Feed commit `7b018fd` is
   live and byte-identical to signed staging. Ed25519 and download checks pass
   for builds 56, 55 and 54.
-- The website still links to build 55. Its update to build 56 is tested
-  (21 unit and 48 browser checks) but not deployed.
+- Website commit `c95f0fa` updates only Mac download/version references and
+  their tests. All 21 unit and 48 browser checks pass locally. Production
+  worker version `65a069aa-0b78-48c8-b126-1bf1ffd3227c` is live; the live
+  JavaScript matches the tested build, and all Mac links show build 56.
   [Download and testing notes](https://github.com/simonbromander/Mumla-Releases/releases/tag/macos-1.0.1-56).
 
 ## AirPods Sound And Guided Setup Beta: 2026-12-09
