@@ -289,6 +289,12 @@ final class MumlaMacApp: NSObject, NSApplicationDelegate {
             pillWindowController = PillWindowController(coordinator: coordinator)
             pillWindowController.show()
         }
+        if CommandLine.arguments.contains("--preview-correction-suggestion") {
+            pillWindowController = PillWindowController(coordinator: coordinator)
+            coordinator.showPill = { [weak pillWindowController] in pillWindowController?.show() }
+            coordinator.hidePill = { [weak pillWindowController] in pillWindowController?.hide() }
+            coordinator.suggestCorrection(DictionaryEntry(original: "Kubernetis", replacement: "Kubernetes"))
+        }
         if CommandLine.arguments.contains("--focus-meeting-suggestion") { meetingPromptController?.focusForUITesting() }
     }
 
@@ -340,6 +346,9 @@ final class MumlaMacApp: NSObject, NSApplicationDelegate {
         if section == "pill-preparing" { snapshotCoordinator.pillState = .preparing(progress: 0.45) }
         if section == "pill-transcribing" { snapshotCoordinator.pillState = .transcribing }
         if section == "pill-message" { snapshotCoordinator.pillState = .message("Microphone permission needed") }
+        if section == "pill-suggestion" {
+            snapshotCoordinator.pillState = .suggestion(DictionaryEntry(original: "Kubernetis", replacement: "Kubernetes"))
+        }
         if section == "pill-transcript" {
             snapshotCoordinator.pillState = .transcript(DictationRecord(
                 text: "Vi ses klockan nio. Jag tar med anteckningarna från mötet så att vi kan gå igenom nästa steg tillsammans.", language: .swedish

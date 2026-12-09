@@ -1129,20 +1129,52 @@ final class AppCoordinator: ObservableObject {
 
     private func watchForCorrectionLearning() {
         editObserver.start(learner: correctionLearner) { [weak self] entry in
-            guard let self else { return }
-            do {
-                self.dictionaryEntries = try self.dictionaryStore.add(
-                    original: entry.original,
-                    replacement: entry.replacement
-                )
-                self.statusText = "Learned \(entry.replacement)"
-                self.pillState = .message("Learned \(entry.replacement)")
-                self.showPill?()
-                self.scheduleHidePill()
-            } catch {
-                self.statusText = "Dictionary update failed"
-            }
+            self?.suggestCorrection(entry)
         }
+    }
+
+    /// Asks in the pill before a learned correction goes into the Dictionary.
+    /// Only an idle pill shows the question: a dictation in progress always wins.
+    func suggestCorrection(_ entry: DictionaryEntry) {
+        guard !dictionaryEntries.contains(where: {
+            $0.original.caseInsensitiveCompare(entry.original) == .orderedSame && $0.replacement == entry.replacement
+        }) else { return }
+        guard activeMode == nil, pendingStartID == nil, inFlightOperations == 0 else { return }
+        switch pillState {
+        case .hidden, .message, .suggestion: break
+        default: return
+        }
+        pillState = .suggestion(entry)
+        statusText = mText("Lägga till \(entry.replacement) i ordlistan?", "Add \(entry.replacement) to the Dictionary?")
+        showPill?()
+        scheduleHidePill(after: Self.suggestionDuration)
+    }
+
+    static let suggestionDuration: Duration = .seconds(10)
+
+    func acceptCorrectionSuggestion() {
+        guard case let .suggestion(entry) = pillState else { return }
+        hidePillTask?.cancel()
+        do {
+            dictionaryEntries = try dictionaryStore.add(original: entry.original, replacement: entry.replacement)
+            let message = mText("Lade till \(entry.replacement)", "Added \(entry.replacement)")
+            statusText = message
+            pillState = .message(message)
+        } catch {
+            statusText = mText("Kunde inte uppdatera ordlistan", "Couldn't update the Dictionary")
+            pillState = .message(statusText)
+        }
+        showPill?()
+        scheduleHidePill()
+    }
+
+    /// "Not now": Mumla does not ask about this correction again until it quits.
+    func declineCorrectionSuggestion() {
+        guard case let .suggestion(entry) = pillState else { return }
+        correctionLearner.decline(CorrectionCandidate(original: entry.original, replacement: entry.replacement))
+        hidePillTask?.cancel()
+        pillState = .hidden
+        hidePill?()
     }
 
     private func refreshLaunchAtLoginStatus() {
@@ -1302,7 +1334,7 @@ final class AppCoordinator: ObservableObject {
     func showSecureInputWarning() {
         guard activeMode == nil, pendingStartID == nil else { return }
         switch pillState {
-        case .hidden, .message: break
+        case .hidden, .message, .suggestion: break
         default: return
         }
         pillState = .message(Self.secureInputWarning)
@@ -1319,8 +1351,11 @@ final class AppCoordinator: ObservableObject {
         hidePillTask?.cancel()
         hidePillTask = Task { [weak self] in
             do { try await Task.sleep(for: delay) } catch { return }
-            guard let self, self.activeMode == nil, self.pendingStartID == nil,
-                  case .message = self.pillState else { return }
+            guard let self, self.activeMode == nil, self.pendingStartID == nil else { return }
+            switch self.pillState {
+            case .message, .suggestion: break
+            default: return
+            }
             self.pillState = .hidden
             self.hidePill?()
         }
@@ -1356,6 +1391,8 @@ enum PillState: Equatable {
     case transcribing
     case message(String)
     case transcript(DictationRecord, copied: Bool)
+    /// A learned correction that waits for "Add" or "Not now".
+    case suggestion(DictionaryEntry)
 }
 
 enum OnboardingStep: Int, CaseIterable {

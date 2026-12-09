@@ -273,6 +273,7 @@ struct MainView: View {
         case let .preparing(progress): mText("Förbereder svenska", "Preparing Swedish") + " \(Int(progress * 100)) %"
         case let .message(message): message
         case .transcript: mText("Texten är klar", "Transcript ready")
+        case let .suggestion(entry): mText("Lägga till \(entry.replacement) i ordlistan?", "Add \(entry.replacement) to the Dictionary?")
         case .hidden: coordinator.modelDirectory == nil ? mText("Hämta svenska för att börja", "Download Swedish to begin") : mText("Redo att lyssna", "Ready to listen")
         }
     }
