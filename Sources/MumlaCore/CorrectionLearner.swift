@@ -19,10 +19,19 @@ public enum CorrectionLearningResult: Equatable, Sendable {
 public final class CorrectionLearner: @unchecked Sendable {
     private let threshold: Int
     private var counts: [CorrectionCandidate: Int] = [:]
+    private var declined: Set<CorrectionCandidate> = []
     private let lock = NSLock()
 
     public init(threshold: Int = 2) {
         self.threshold = max(1, threshold)
+    }
+
+    /// Stops suggesting this correction until the app quits. Nothing is written to disk.
+    public func decline(_ candidate: CorrectionCandidate) {
+        lock.withLock {
+            counts[candidate] = nil
+            declined.insert(candidate)
+        }
     }
 
     public func observe(originalText: String, editedText: String) -> CorrectionLearningResult {
@@ -31,6 +40,7 @@ public final class CorrectionLearner: @unchecked Sendable {
         }
 
         return lock.withLock {
+            guard !declined.contains(candidate) else { return .ignored }
             let count = (counts[candidate] ?? 0) + 1
             counts[candidate] = count
 

@@ -71,4 +71,21 @@ final class CorrectionLearnerTests: XCTestCase {
             CorrectionCandidate(original: "Kubernetis", replacement: "Kubernetes")
         )
     }
+
+    func testDeclinedCorrectionIsNotSuggestedAgain() {
+        let learner = CorrectionLearner()
+        let candidate = CorrectionCandidate(original: "Kubernetis", replacement: "Kubernetes")
+        learner.decline(candidate)
+
+        for _ in 0..<3 {
+            XCTAssertEqual(
+                learner.observe(originalText: "Hej Kubernetis", editedText: "Hej Kubernetes"),
+                .ignored
+            )
+        }
+        XCTAssertEqual(
+            learner.observe(originalText: "Hej Mumbla", editedText: "Hej Mumla"),
+            .pending(CorrectionCandidate(original: "Mumbla", replacement: "Mumla"), count: 1)
+        )
+    }
 }

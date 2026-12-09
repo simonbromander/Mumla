@@ -9,6 +9,7 @@ struct PillView: View {
     static let cornerRadius: CGFloat = 14
     static func height(for state: PillState, modes: Bool = false) -> CGFloat {
         if case .transcript = state { return 208 }
+        if case .suggestion = state { return 92 }
         return modes ? 152 : 92
     }
     static func size(for state: PillState, style: DictationOverlayStyle, modes: Bool = false) -> NSSize {
@@ -21,8 +22,11 @@ struct PillView: View {
     }
     static func usesMinimalLayout(for state: PillState, style: DictationOverlayStyle) -> Bool {
         guard style == .minimal else { return false }
-        if case .transcript = state { return false }
-        return true
+        switch state {
+        // Both states need clicks, and the minimal overlay ignores the mouse.
+        case .transcript, .suggestion: return false
+        default: return true
+        }
     }
     static func cornerRadius(for state: PillState, style: DictationOverlayStyle) -> CGFloat {
         usesMinimalLayout(for: state, style: style) ? size(for: state, style: style).height / 2 : cornerRadius
@@ -32,6 +36,8 @@ struct PillView: View {
         Group {
             if case let .transcript(record, copied) = coordinator.pillState {
                 transcript(record, copied: copied)
+            } else if case let .suggestion(entry) = coordinator.pillState {
+                suggestion(entry)
             } else if coordinator.settings.dictationOverlayStyle == .minimal {
                 minimalRecorder
             } else if coordinator.showsDictationModes {
@@ -210,6 +216,50 @@ struct PillView: View {
         }
     }
 
+    /// Asks before a correction that Mumla learned from your edits goes into the Dictionary.
+    private func suggestion(_ entry: DictionaryEntry) -> some View {
+        HStack(spacing: 6) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(mText("LÄGG TILL I ORDLISTAN?", "ADD TO DICTIONARY?"))
+                    .mumlaFont(size: 10, weight: .semibold)
+                    .lineLimit(1)
+                HStack(spacing: 6) {
+                    Text(entry.original).strikethrough().opacity(0.6)
+                    Image(systemName: "arrow.right").mumlaFont(size: 10, weight: .semibold)
+                    Text(entry.replacement).mumlaFont(size: 15, weight: .semibold)
+                }
+                .mumlaFont(size: 15)
+                .lineLimit(1).minimumScaleFactor(0.7)
+            }
+            .foregroundStyle(palette.lcdInk)
+            .padding(.horizontal, 12).padding(.vertical, 10)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 7).fill(
+                LinearGradient(colors: [palette.lcd, palette.lcdEnd], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    .shadow(.inner(color: .black.opacity(palette.skin == .classic ? 0.45 : 0), radius: 4, y: 2))
+            ))
+            .mumlaDisplayLens()
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(mText("Lägg till i ordlistan: \(entry.original) blir \(entry.replacement)",
+                                      "Add to Dictionary: \(entry.original) becomes \(entry.replacement)"))
+            .accessibilityIdentifier("dictation.suggestion")
+            Button { coordinator.declineCorrectionSuggestion() } label: {
+                Text(mText("Inte nu", "Not now")).padding(.horizontal, 10).frame(height: 44)
+            }
+            .buttonStyle(MumlaKeyStyle())
+            .help(mText("Mumla frågar inte om det här ordet igen förrän appen startar om.",
+                        "Mumla won't ask about this word again until the app restarts."))
+            .accessibilityIdentifier("dictation.suggestion.decline")
+            Button { coordinator.acceptCorrectionSuggestion() } label: {
+                Text(mText("Lägg till", "Add")).fontWeight(.semibold).padding(.horizontal, 12).frame(height: 44)
+            }
+            .buttonStyle(MumlaKeyStyle())
+            .help(mText("Lägg till i ordlistan. Du kan ta bort ordet under Ordlista.",
+                        "Add to the Dictionary. You can remove the word under Dictionary."))
+            .accessibilityIdentifier("dictation.suggestion.accept")
+        }
+    }
+
     private var recording: Bool {
         switch coordinator.pillState { case .listening, .handsFree: true; default: false }
     }
@@ -230,6 +280,7 @@ struct PillView: View {
                 : coordinator.isFormattingDictation ? mText("FORMATERAR", "FORMATTING") : mText("TRANSKRIBERAR", "TRANSCRIBING")
         case let .message(message): message
         case .transcript: mText("TEXTEN ÄR KLAR", "TRANSCRIPT READY")
+        case .suggestion: mText("NYTT ORD", "NEW WORD")
         case .hidden: "MUMla"
         }
     }
