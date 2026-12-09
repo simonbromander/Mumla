@@ -9,6 +9,31 @@ Mumla iOS and macOS use the preserved App Store bundle identity:
   replacing this legacy companion identifier, even when earlier rebuilt iOS
   packages omitted the Watch app.
 
+## Verified iOS Release 38: 2026-12-09
+
+- Source `294c5e4e945c8bbcd940211fbc702d067458be42` (PR #24, not merged at
+  upload) makes the keyboard dictation-only: one large key, return, an
+  automatic space between dictations, and a key that opens Mumla with
+  `mumla://keyboard/start` to start the session. The open-Mumla key uses the
+  responder chain, which App Review guideline 4.4.1 forbids, so this build is
+  for internal TestFlight only. No new provider, permission or data sharing.
+- Locally, 468 package tests (11 optional skips), the iOS Simulator build and 7
+  keyboard UI tests on an English iPhone 17 Simulator (iOS 26.4) passed. Device
+  recording, the way back with the system ◀ link and haptics are not
+  established by Simulator checks.
+- Build 37 already existed in App Store Connect with no runbook entry, so this
+  upload received build 38. Archive signature verified; the keyboard keeps
+  `group.com.mumla.app` and `get-task-allow=false`.
+- Apple accepted the upload at `2026-12-09T08:27:54Z`; processing completed at
+  `2026-12-09T08:31:00Z`. Build `2678f5c3-2451-4f58-8dd8-43de09c6ba8d` was
+  independently verified VALID / IN_BETA_TESTING at `2026-12-09T08:32:38Z`.
+  Existing internal Test and Friends groups both include it, with no new audience.
+  External review and a public App Store submission were not requested or made.
+- Swedish/English notes from `fastlane/testflight/ios-1.0.1-38.json` were saved
+  and read back at `2026-12-09T08:31:22Z`. IPA SHA-256:
+  `3aee1513f0af1518d834d9a3575e1d67eaa8aa2129dc4175e5b2ecefdc060179`.
+  Logs use `.build/ios37-*` (preflight, build, upload) and `.build/ios38-*`.
+
 ## Verified iOS Release 36: 2026-11-13
 
 - Source `f392a705a761973dcdf9a6dd646f1d41dd40d220` adds Classic/Native styles
