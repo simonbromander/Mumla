@@ -247,8 +247,15 @@ struct MumlaHomeView: View {
                         .accessibilityLabel(mText("Rensa sökning", "Clear search"))
                 }
             }.padding(16).mumlaRecess(radius: 10)
-            if filteredHistory.isEmpty {
-                MumlaEmptyState(query.isEmpty ? mText("Inga dikteringar än", "No dictations yet") : mText("Inga träffar", "No results"), symbol: "text.magnifyingglass")
+            if filteredHistory.isEmpty && query.isEmpty {
+                MumlaEmptyState(mText("Inga dikteringar än", "No dictations yet"), symbol: "text.alignleft",
+                                detail: mText("Spela in i Diktera eller använd Mumla-tangentbordet. Allt du dikterar sparas här, bara på den här iPhonen.",
+                                              "Record in Dictate or use the Mumla keyboard. Everything you dictate is saved here, only on this iPhone."),
+                                actionTitle: mText("Diktera", "Dictate"), actionSymbol: "waveform") { tab = .dictate }
+            } else if filteredHistory.isEmpty {
+                MumlaEmptyState(mText("Inga träffar för ”\(query)”", "No results for “\(query)”"), symbol: "magnifyingglass",
+                                detail: mText("Sök på ett annat ord ur texten.", "Try another word from the text."),
+                                actionTitle: mText("Rensa sökning", "Clear search"), actionSymbol: "xmark") { query = "" }
             }
             ForEach(filteredHistory) { record in TranscriptRow(record: record) { session.selectedRecord = record } }
         }
@@ -259,10 +266,16 @@ struct MumlaHomeView: View {
             HStack {
                 sectionHeading(mText("Dina ord", "Your words"), count: session.dictionary.count)
                 Spacer()
-                MumlaIconButton("plus", label: mText("Lägg till ord", "Add word")) { showAddWord = true }
+                // The empty state carries the Add word key, so the list has one entry point at a time.
+                if !session.dictionary.isEmpty {
+                    MumlaIconButton("plus", label: mText("Lägg till ord", "Add word")) { showAddWord = true }
+                }
             }
             if session.dictionary.isEmpty {
-                MumlaEmptyState(mText("Din ordlista är tom", "Your dictionary is empty"), symbol: "text.book.closed")
+                MumlaEmptyState(mText("Lär Mumla dina ord", "Teach Mumla your words"), symbol: "text.book.closed",
+                                detail: mText("Lägg till namn och fackord som Mumla hör fel. Till exempel ”kuber netes” → ”Kubernetes”.",
+                                              "Add names and terms that Mumla mishears. For example “kuber netes” → “Kubernetes”."),
+                                actionTitle: mText("Lägg till ord", "Add word")) { showAddWord = true }
             }
             ForEach(session.dictionary) { entry in
                 HStack(spacing: 12) {

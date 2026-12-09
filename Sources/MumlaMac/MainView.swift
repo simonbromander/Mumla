@@ -139,12 +139,17 @@ struct MainView: View {
                 Spacer()
                 ShareLink(item: current.text) { Image(systemName: "square.and.arrow.up").frame(width: 44, height: 44) }
                     .accessibilityLabel(mText("Dela", "Share")).help(mText("Dela", "Share"))
+                // Copy is the main action here, so it is the one labelled, accent key.
                 Button {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(current.text, forType: .string)
                     copied = true
-                } label: { Image(systemName: copied ? "checkmark" : "doc.on.doc").frame(width: 44, height: 44) }
-                    .accessibilityLabel(mText("Kopiera", "Copy")).help(mText("Kopiera", "Copy"))
+                } label: {
+                    Label(mText("Kopiera", "Copy"), systemImage: copied ? "checkmark" : "doc.on.doc")
+                        .padding(.horizontal, 16).frame(height: 44)
+                }
+                .buttonStyle(MumlaKeyStyle(prominent: true))
+                .accessibilityLabel(mText("Kopiera", "Copy")).help(mText("Kopiera", "Copy"))
             }.buttonStyle(MumlaKeyStyle())
         }.padding(28).frame(width: 540, height: 400).background { MumlaBackdrop() }
             .mumlaFont(.body)
@@ -297,7 +302,9 @@ struct MainView: View {
                                                           "Hold \(triggerKeyName) in any app and talk. Everything you dictate is saved here, only on this Mac."))
                                 .frame(minHeight: 220)
                         } else {
-                            MumlaEmptyState(mText("Inga träffar för ”\(query)”", "No results for “\(query)”"), symbol: "magnifyingglass")
+                            MumlaEmptyState(mText("Inga träffar för ”\(query)”", "No results for “\(query)”"), symbol: "magnifyingglass",
+                                            detail: mText("Sök på ett annat ord ur texten.", "Try another word from the text."),
+                                            actionTitle: mText("Rensa sökning", "Clear search"), actionSymbol: "xmark") { query = "" }
                                 .frame(minHeight: 220)
                         }
                     }
@@ -442,31 +449,9 @@ struct MainView: View {
                         MumlaIconButton("doc.on.doc", label: mText("Kopiera tangentdiagnostik", "Copy hotkey diagnostics")) { coordinator.copyHotkeyDiagnostics() }
                     }
                 }
-                settingsHeader(mText("Allmänt", "General"))
-                settingRow(mText("Stil", "Style"), symbol: "paintpalette") {
-                    MumlaSkinPicker()
-                }
-                settingRow(mText("Utseende", "Appearance"), symbol: "circle.lefthalf.filled") {
-                    MumlaAppearancePicker()
-                }
+                settingsHeader(mText("Text", "Text"))
                 DictationTextSettingsView(coordinator: coordinator) { showTextPreferences = true }
                 Divider().opacity(0.6)
-                MeetingDetectionSettingsView(app: coordinator, detection: coordinator.meetingDetection)
-                Divider().opacity(0.6)
-                settingRow(mText("Dikteringsruta", "Dictation overlay"), symbol: "rectangle.bottomthird.inset.filled") {
-                    HStack(spacing: 4) {
-                        ForEach(DictationOverlayStyle.allCases, id: \.self) { style in
-                            Button { coordinator.setDictationOverlayStyle(style) } label: {
-                                Text(style == .recorder ? mText("Bandspelare", "Recorder") : mText("Minimal", "Minimal"))
-                                    .mumlaFont(size: 11, weight: .medium)
-                                    .frame(maxWidth: .infinity)
-                            }
-                            .buttonStyle(MumlaStereoKeyStyle(isLatched: coordinator.settings.dictationOverlayStyle == style, height: 44))
-                            .accessibilityAddTraits(coordinator.settings.dictationOverlayStyle == style ? .isSelected : [])
-                            .accessibilityIdentifier("settings.overlay.\(style.rawValue)")
-                        }
-                    }.frame(width: 210)
-                }
                 settingRow(mText("Språk", "Language"), symbol: "globe") {
                     HStack(spacing: 4) {
                         ForEach(LanguageMode.allCases, id: \.self) { mode in
@@ -480,6 +465,7 @@ struct MainView: View {
                         }
                     }.frame(width: 180)
                 }
+                settingsHeader(mText("Ljud", "Audio"))
                 settingRow(mText("Mikrofon", "Microphone"), symbol: "mic") {
                     HStack(spacing: 12) {
                         Menu {
@@ -514,10 +500,26 @@ struct MainView: View {
                     }
                 }
                 if let airPods { AirPodsSettingsSection(airPods: airPods) }
-                settingRow(mText("Hjälpmedel", "Accessibility"), symbol: "hand.point.up.left") {
-                    Button { coordinator.requestAccessibilityPermission() } label: {
-                        Label(AccessibilityPermission.isTrusted ? mText("Tillåtet", "Allowed") : mText("Öppna inställningar", "Open Settings"), systemImage: "arrow.up.right").padding(12)
-                    }
+                settingsHeader(mText("Visning", "Display"))
+                settingRow(mText("Stil", "Style"), symbol: "paintpalette") {
+                    MumlaSkinPicker()
+                }
+                settingRow(mText("Utseende", "Appearance"), symbol: "circle.lefthalf.filled") {
+                    MumlaAppearancePicker()
+                }
+                settingRow(mText("Dikteringsruta", "Dictation overlay"), symbol: "rectangle.bottomthird.inset.filled") {
+                    HStack(spacing: 4) {
+                        ForEach(DictationOverlayStyle.allCases, id: \.self) { style in
+                            Button { coordinator.setDictationOverlayStyle(style) } label: {
+                                Text(style == .recorder ? mText("Bandspelare", "Recorder") : mText("Minimal", "Minimal"))
+                                    .mumlaFont(size: 11, weight: .medium)
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(MumlaStereoKeyStyle(isLatched: coordinator.settings.dictationOverlayStyle == style, height: 44))
+                            .accessibilityAddTraits(coordinator.settings.dictationOverlayStyle == style ? .isSelected : [])
+                            .accessibilityIdentifier("settings.overlay.\(style.rawValue)")
+                        }
+                    }.frame(width: 210)
                 }
                 settingRow(mText("Visa kopieringsruta", "Show Copy dialog"), symbol: "doc.on.clipboard") {
                     Toggle(mText("Visa kopieringsruta", "Show Copy dialog"), isOn: Binding(
@@ -528,6 +530,20 @@ struct MainView: View {
                     .help(mText("Avstängt: kopiera till urklipp om inklistring misslyckas.", "When off, copy to the clipboard if pasting fails."))
                     .accessibilityHint(mText("Avstängt: kopiera till urklipp om inklistring misslyckas.", "When off, copy to the clipboard if pasting fails."))
                     .accessibilityIdentifier("settings.show-paste-dialog")
+                }
+                settingsHeader(mText("Möten", "Meetings"))
+                MeetingDetectionSettingsView(app: coordinator, detection: coordinator.meetingDetection)
+                Divider().opacity(0.6)
+                settingsHeader(mText("System", "System"))
+                settingRow(mText("Hjälpmedel", "Accessibility"), symbol: "hand.point.up.left") {
+                    // Same pattern as Microphone: a readout when allowed, a key only when there is something to do.
+                    if AccessibilityPermission.isTrusted && permissionTick >= 0 {
+                        MumlaReadout(mText("Tillåtet", "Allowed"))
+                    } else {
+                        Button { coordinator.requestAccessibilityPermission() } label: {
+                            Label(mText("Öppna inställningar", "Open Settings"), systemImage: "arrow.up.right").padding(12)
+                        }
+                    }
                 }
                 settingRow(mText("Starta vid inloggning", "Launch at login"), symbol: "power") {
                     Toggle(mText("Starta vid inloggning", "Launch at login"), isOn: Binding(get: { coordinator.isLaunchAtLoginRequested }, set: { coordinator.setLaunchAtLoginEnabled($0) }))
@@ -574,14 +590,16 @@ struct MainView: View {
             Button { coordinator.installModel() } label: {
                 Label(mText("Hämta", "Download"), systemImage: "arrow.down").mumlaFont(size: 12, weight: .medium)
                     .padding(.horizontal, 12).frame(minHeight: 36)
-            }.buttonStyle(MumlaKeyStyle()).disabled(coordinator.isInstallingModel)
+            }.buttonStyle(MumlaKeyStyle(prominent: true)).disabled(coordinator.isInstallingModel)
                 .help(mText("Hämta språkmodell", "Download language model"))
         }.padding(.vertical, 18)
     }
 
     private var inputDeviceTitle: String {
         guard let pinned = coordinator.settings.pinnedInputDevice else { return mText("Systemets standard", "System Default") }
-        return coordinator.isPinnedInputDeviceConnected ? pinned.name : pinned.name + " " + mText("(ej ansluten)", "(not connected)")
+        // Long device names are shortened, so the menu cannot push the row wider than the window.
+        let name = pinned.name.count > 32 ? pinned.name.prefix(31).trimmingCharacters(in: .whitespaces) + "…" : pinned.name
+        return coordinator.isPinnedInputDeviceConnected ? name : name + " " + mText("(ej ansluten)", "(not connected)")
     }
 
     @ViewBuilder private func checkedLabel(_ title: String, isChecked: Bool) -> some View {
@@ -666,7 +684,7 @@ private struct OnboardingView: View {
                 Spacer()
                 Button { advance() } label: {
                     Label(mText("Fortsätt", "Continue"), systemImage: "arrow.right").padding(.horizontal, 16).frame(height: 42)
-                }.buttonStyle(MumlaKeyStyle())
+                }.buttonStyle(MumlaKeyStyle(prominent: true))
             }
         }.padding(36).frame(width: 470).background { MumlaBackdrop() }
             .mumlaFont(.body)

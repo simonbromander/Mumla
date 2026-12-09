@@ -177,20 +177,32 @@ public struct MumlaKeyStyle: PrimitiveButtonStyle {
     @Environment(\.mumlaSkin) private var skin
     public var radius: CGFloat
     public var feedback: Bool
-    public init(radius: CGFloat = 9, feedback: Bool = true) { self.radius = radius; self.feedback = feedback }
+    /// Marks the one main action in a group. Classic keys get an accent legend; native keys get the prominent style.
+    public var prominent: Bool
+    public init(radius: CGFloat = 9, feedback: Bool = true, prominent: Bool = false) {
+        self.radius = radius; self.feedback = feedback; self.prominent = prominent
+    }
 
     @ViewBuilder public func makeBody(configuration: Configuration) -> some View {
         if skin == .native {
             if #available(macOS 26, iOS 26, *) {
+                if prominent {
+                    Button(role: configuration.role, action: configuration.trigger) { configuration.label }
+                        .buttonStyle(.glassProminent).controlSize(.small)
+                } else {
+                    Button(role: configuration.role, action: configuration.trigger) { configuration.label }
+                        .buttonStyle(.glass).tint(nil).controlSize(.small)
+                }
+            } else if prominent {
                 Button(role: configuration.role, action: configuration.trigger) { configuration.label }
-                    .buttonStyle(.glass).tint(nil).controlSize(.small)
+                    .buttonStyle(.borderedProminent)
             } else {
                 Button(role: configuration.role, action: configuration.trigger) { configuration.label }
                     .buttonStyle(.bordered)
             }
         } else {
             Button(role: configuration.role, action: configuration.trigger) { configuration.label }
-                .buttonStyle(ClassicKeyStyle(radius: radius, feedback: feedback))
+                .buttonStyle(ClassicKeyStyle(radius: radius, feedback: feedback, prominent: prominent))
         }
     }
 }
@@ -199,16 +211,20 @@ private struct ClassicKeyStyle: ButtonStyle {
     @MumlaTheme private var palette
     public var radius: CGFloat
     public var feedback: Bool
+    public var prominent: Bool
     @Environment(\.isEnabled) private var enabled
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    public init(radius: CGFloat = 9, feedback: Bool = true) { self.radius = radius; self.feedback = feedback }
+    public init(radius: CGFloat = 9, feedback: Bool = true, prominent: Bool = false) {
+        self.radius = radius; self.feedback = feedback; self.prominent = prominent
+    }
 
     public func makeBody(configuration: Configuration) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         configuration.label
-            .foregroundStyle(enabled ? palette.ink : palette.secondary.opacity(0.45))
+            .fontWeight(prominent ? .semibold : nil)
+            .foregroundStyle(!enabled ? palette.secondary.opacity(0.45) : prominent ? palette.accent : palette.ink)
             .background {
                 shape.fill(LinearGradient(
                     colors: configuration.isPressed ? [palette.buttonPressedTop, palette.buttonPressedBottom] : [palette.buttonTop, palette.buttonBottom],
@@ -286,7 +302,7 @@ public struct MumlaRecorderDisplay: View {
                 .font(.system(size: compact ? 56 : 72, weight: .light, design: .rounded))
                 .monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
                 .frame(maxWidth: .infinity)
-            Text(detail).mumlaFont(.subheadline).foregroundStyle(palette.secondary)
+            Text(detail).mumlaFont(.subheadline).foregroundStyle(palette.secondary).monospacedDigit()
                 .lineLimit(2).multilineTextAlignment(.center)
         }
         .padding(compact ? 16 : 24)
@@ -312,7 +328,7 @@ public struct MumlaRecorderDisplay: View {
                 Text("MIN / SEC").mumlaFont(size: 9)
                 Spacer(minLength: 0)
             }.frame(minHeight: 64)
-            Text(detail).mumlaFont(size: 12, weight: .medium)
+            Text(detail).mumlaFont(size: 12, weight: .medium).monospacedDigit()
                 .lineLimit(1).truncationMode(.tail)
             if !compact {
                 HStack {
@@ -489,17 +505,38 @@ public struct MumlaEmptyState: View {
     private var symbol: String
     private var title: String
     private var detail: String?
-    public init(_ title: String, symbol: String, detail: String? = nil) { self.title = title; self.symbol = symbol; self.detail = detail }
+    private var actionTitle: String?
+    private var actionSymbol: String
+    private var action: (() -> Void)?
+    /// - Parameters:
+    ///   - detail: One or two sentences that say what goes here and how to add it.
+    ///   - actionTitle: The next step, shown as the main key. Omit it when the step lives elsewhere on screen.
+    public init(_ title: String, symbol: String, detail: String? = nil,
+                actionTitle: String? = nil, actionSymbol: String = "plus", action: (() -> Void)? = nil) {
+        self.title = title; self.symbol = symbol; self.detail = detail
+        self.actionTitle = actionTitle; self.actionSymbol = actionSymbol; self.action = action
+    }
     public var body: some View {
-        if let detail {
-            VStack(spacing: 10) {
-                Image(systemName: symbol).mumlaFont(size: 24, weight: .light).foregroundStyle(palette.secondary)
-                Text(title).mumlaFont(size: 15, weight: .medium)
-                Text(detail).mumlaFont(size: 13).foregroundStyle(palette.secondary)
-                    .multilineTextAlignment(.center).lineSpacing(3).frame(maxWidth: 380)
-                    .fixedSize(horizontal: false, vertical: true)
+        if detail != nil || actionTitle != nil {
+            VStack(spacing: 12) {
+                VStack(spacing: 10) {
+                    Image(systemName: symbol).mumlaFont(size: 24, weight: .light).foregroundStyle(palette.secondary)
+                    Text(title).mumlaFont(size: 15, weight: .medium).multilineTextAlignment(.center)
+                    if let detail {
+                        Text(detail).mumlaFont(size: 13).foregroundStyle(palette.secondary)
+                            .multilineTextAlignment(.center).lineSpacing(3).frame(maxWidth: 380)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }.accessibilityElement(children: .combine)
+                if let actionTitle, let action {
+                    Button(action: action) {
+                        Label(actionTitle, systemImage: actionSymbol).mumlaFont(size: 13)
+                            .padding(.horizontal, 16).frame(minHeight: 44)
+                    }
+                    .buttonStyle(MumlaKeyStyle(prominent: true))
+                    .padding(.top, 8)
+                }
             }.frame(maxWidth: .infinity).padding(.vertical, 32)
-                .accessibilityElement(children: .combine)
         } else {
             HStack(spacing: 12) {
                 Image(systemName: symbol).mumlaFont(size: 17, weight: .light)

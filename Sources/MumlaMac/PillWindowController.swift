@@ -58,8 +58,11 @@ final class PillWindowController {
         let id = UUID()
         presentationID = id
         let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        // Clicks go through to the app below as soon as the pill starts to leave. show() sets this again.
+        window.ignoresMouseEvents = true
         NSAnimationContext.runAnimationGroup { context in
-            context.duration = reduceMotion ? 0 : 0.16
+            context.duration = reduceMotion ? 0 : 0.12
+            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
             window.animator().alphaValue = 0
         } completionHandler: { [weak self] in
             Task { @MainActor [weak self] in
