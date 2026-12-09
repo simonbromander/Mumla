@@ -1,5 +1,34 @@
 # Full-Capability Mac Distribution
 
+## AirPods Sound And Guided Setup Beta: 2026-12-09
+
+- Universal direct `1.0.1 (55)` is published as a prerelease in both public
+  repositories from `acd1ea2ad1d70d8f4d961a64a210b4ca730f98f9` (PR #21).
+  Exact-source Contributor CI `48238505528` passed. Build 54 was released from
+  the unmerged `linus/mac-release-54` branch; its Instant Mic setting is not in
+  main, so build 55 replaces it with the Airband AirPods setting. Middle mouse
+  dictation is unchanged.
+- Local checks: 445 Swift tests, 435 passed, 10 optional model/hardware skips,
+  0 failures. Release-helper tests and iOS/Mac/Watch builds pass. Live checks on
+  a Mac covered the setup card, permissions, Dictionary, History search, AirPods
+  settings, window reopen and key-press start (288 ms cold, 55 ms warm). A full
+  spoken dictation into another app was not completed for this build.
+- Apple notarization `440f884a-ea22-4d5a-a3a9-08e4da63c3b7` was Accepted.
+  Developer ID signing, hardened runtime, both architectures, stapled ticket and
+  Gatekeeper pass on staging and a fresh ZIP extraction. Only ZIP and checksum
+  are public assets; symbols remain private.
+- ZIP size: 38,304,641 bytes. SHA-256:
+  `5e0f610e3a0837f2a4e282ad7b2f0de82e082cfd72fec1315eb8d322f94229d3`.
+  Both repositories report the matching asset digest, and anonymous downloads
+  match. Feed commit `078de6b` is live and byte-identical to signed staging.
+  Anonymous download and Ed25519 checks pass for builds 55, 54 and 53.
+- Website commit `9cc8f05194e6da5f7a154293aaf5cc036d177488` updates only Mac
+  download/version references and their tests. All 21 unit and 48 browser
+  checks pass locally. The production worker is not yet published, because the
+  local Cloudflare login has expired. The live site still links to build 53.
+- Updater installation/relaunch remains a target-Mac acceptance check.
+  [Download and testing notes](https://github.com/simonbromander/Mumla-Releases/releases/tag/macos-1.0.1-55).
+
 ## Meeting Start Recovery Beta: 2026-11-17
 
 - Universal direct `1.0.1 (53)` is published as a prerelease in both public
