@@ -764,6 +764,59 @@ final class MumlaUITests: XCTestCase {
         assertDictationControlsFit(app)
     }
 
+    func testDictationOnlyKeyboardStatesInLightAndDark() {
+        let app = XCUIApplication()
+        // Before: the letter keyboard that the extension showed until now.
+        app.launchArguments = ["--ui-testing", "--keyboard-preview", "-AppleLanguages", "(en)"]
+        app.launch()
+        XCTAssertTrue(app.buttons["keyboard.key.h"].waitForExistence(timeout: 10))
+        for appearance in ["Light", "Dark"] {
+            app.buttons[appearance].tap()
+            capture("60-before-letters-\(appearance.lowercased())", app: app)
+        }
+        app.terminate()
+        app.launchArguments = ["--ui-testing", "--keyboard-preview", "--keyboard-dictation-only", "-AppleLanguages", "(en)"]
+        app.launch()
+        let record = app.buttons["keyboard.record"]
+        XCTAssertTrue(record.waitForExistence(timeout: 10))
+        for appearance in ["Light", "Dark"] {
+            let name = appearance.lowercased()
+            app.buttons[appearance].tap()
+            XCTAssertEqual(record.label, "Record dictation")
+            assertDictationControlsFit(app)
+            capture("61-dictation-ready-\(name)", app: app)
+            record.tap()
+            XCTAssertTrue(app.buttons["keyboard.cancel"].waitForExistence(timeout: 3))
+            XCTAssertEqual(record.label, "Stop dictation")
+            assertDictationControlsFit(app)
+            capture("62-dictation-recording-\(name)", app: app)
+            record.tap()
+            XCTAssertTrue(app.buttons["keyboard.insert"].waitForExistence(timeout: 3))
+            assertDictationControlsFit(app)
+            capture("63-dictation-result-\(name)", app: app)
+            app.buttons["keyboard.insert"].tap()
+            app.buttons["keyboard.end"].tap()
+            // Ending the harness session clears its appearance; set it again.
+            app.buttons[appearance].tap()
+            let status = app.descendants(matching: .any).matching(identifier: "keyboard.status").firstMatch
+            expectation(for: NSPredicate(format: "label == %@", "NO SESSION"), evaluatedWith: status)
+            waitForExpectations(timeout: 3)
+            XCTAssertEqual(record.label, "Enable dictation")
+            capture("64-dictation-no-session-\(name)", app: app)
+            record.tap()
+            let message = app.staticTexts["keyboard.activationMessage"]
+            XCTAssertTrue(message.waitForExistence(timeout: 3))
+            XCTAssertTrue(message.label.contains("Start session"))
+            XCTAssertTrue(app.buttons["Next keyboard"].isHittable)
+            XCTAssertTrue(app.buttons["keyboard.return"].isHittable)
+            capture("65-dictation-help-\(name)", app: app)
+            app.buttons["keyboard.activationClose"].tap()
+            // Restart the harness session for the next appearance.
+            app.terminate(); app.launch()
+            XCTAssertTrue(record.waitForExistence(timeout: 10))
+        }
+    }
+
     private func assertDictationControlsFit(_ app: XCUIApplication) {
         for identifier in ["keyboard.record", "keyboard.space", "keyboard.delete", "keyboard.return"] {
             let key = app.buttons[identifier]
