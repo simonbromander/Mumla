@@ -31,6 +31,8 @@ public struct MumlaKeyboardView: View {
     public var onCursorMove: (Int) -> Void
     /// Dictation-only surface: the recorder plus a minimal input row, no letter keys.
     public var dictationOnly: Bool
+    /// False when iOS already shows a globe below the keyboard. Only the dictation row reads it.
+    public var showsNextKeyboard: Bool
     @State private var layout = MumlaKeyboardLayout.letters
     @State private var shift = MumlaKeyboardShift()
     @State private var deleteTask: Task<Void, Never>?
@@ -52,7 +54,8 @@ public struct MumlaKeyboardView: View {
                 onSuggestion: @escaping (KeyboardTypingSuggestion) -> Void = { _ in },
                 onTypingLanguage: @escaping () -> Void = {}, onCorrection: @escaping () -> Void = {},
                 onCursorMove: @escaping (Int) -> Void = { _ in },
-                pendingAction: KeyboardSessionCommand.Action? = nil, dictationOnly: Bool = false) {
+                pendingAction: KeyboardSessionCommand.Action? = nil, dictationOnly: Bool = false,
+                showsNextKeyboard: Bool = true) {
         self.snapshot = snapshot; self.fullAccess = fullAccess; self.pending = pending
         self.pendingAction = pendingAction
         self.preview = preview; self.notice = notice; self.samples = samples; self.nextKeyboard = nextKeyboard
@@ -63,6 +66,7 @@ public struct MumlaKeyboardView: View {
         self.correctionAvailable = correctionAvailable
         self.onSuggestion = onSuggestion; self.onTypingLanguage = onTypingLanguage; self.onCorrection = onCorrection
         self.onCursorMove = onCursorMove; self.dictationOnly = dictationOnly
+        self.showsNextKeyboard = showsNextKeyboard
     }
 
     public var body: some View {
@@ -296,14 +300,18 @@ public struct MumlaKeyboardView: View {
         }.buttonStyle(MumlaKeyStyle(radius: 7)).accessibilityLabel(label)
     }
 
-    /// Without letters the keyboard still provides input without Full Access (guideline 4.4.1):
-    /// next keyboard, space, delete and return.
+    /// The owner types with Apple's keyboard, so the dictation row keeps only return, plus the globe
+    /// on devices where iOS does not show its own globe below the keyboard.
+    /// Dictated results get their own leading space (KeyboardDictationSpacing).
+    /// Internal TestFlight only: without space and delete, App Review guideline 4.4.1 is not met.
     private func dictationRow(compact: Bool, gap: CGFloat) -> some View {
         HStack(spacing: gap) {
-            nextKeyboard.frame(width: 44, height: compact ? 34 : 42).mumlaSurface(radius: 5)
-            spaceKey(compact: compact)
-            deleteKey(compact: compact, width: 56)
-            returnKey(compact: compact)
+            if showsNextKeyboard {
+                nextKeyboard.frame(width: 56, height: compact ? 34 : 42).mumlaSurface(radius: 5)
+            }
+            Text("mumla").mumlaFont(size: 13, weight: .medium).foregroundStyle(palette.secondary)
+                .frame(maxWidth: .infinity).accessibilityHidden(true)
+            returnKey(compact: compact, width: 88)
         }
     }
 
@@ -340,10 +348,10 @@ public struct MumlaKeyboardView: View {
             .accessibilityIdentifier("keyboard.space")
     }
 
-    private func returnKey(compact: Bool) -> some View {
+    private func returnKey(compact: Bool, width: CGFloat = 54) -> some View {
         Button { accentKey = nil; onReturn() } label: {
             Text(returnTitle).mumlaFont(size: 13, weight: .medium)
-                .lineLimit(1).minimumScaleFactor(0.7).frame(width: 54, height: compact ? 34 : 42)
+                .lineLimit(1).minimumScaleFactor(0.7).frame(width: width, height: compact ? 34 : 42)
         }.buttonStyle(MumlaKeyStyle(radius: 5)).accessibilityLabel(returnTitle == "↵" ? mText("Retur", "Return") : returnTitle)
             .accessibilityIdentifier("keyboard.return")
     }

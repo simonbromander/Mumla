@@ -97,8 +97,9 @@ a contribution.
 
 Add Mumla in Settings > General > Keyboard > Keyboards. Full Access is required
 for **local App Group communication**, not cloud transcription. The keyboard is
-dictation-only: there are no letter keys, and without Full Access only the next
-keyboard, space, delete and return keys work. Download the model, explicitly start a 15-minute session in
+dictation-only: there are no letter, space or delete keys, only return. Switch
+keyboards with the system globe below the keyboard. Mumla adds a space between two dictations. The keyboard is meant
+for internal TestFlight builds. Download the model, explicitly start a 15-minute session in
 Mumla, return to your writing app, and select Mumla with the globe key.
 
 The containing app owns the microphone and transcription; the keyboard inserts
