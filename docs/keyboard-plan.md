@@ -31,9 +31,19 @@ Decision for Mumla: keep the containing-app session. Reasons:
 3. Opening Mumla from the keyboard is also against guideline 4.4.1.
 
 Update after the TestFlight-only decision below: reasons 2 and 3 no longer block
-internal builds. Reason 1 still blocks Pianissimo inside the keyboard. A keyboard
-button that opens Mumla to start the session (as the Raycast and Wispr Flow
-fallbacks do) is now possible; it is not built yet.
+internal builds. Reason 1 still blocks Pianissimo inside the keyboard.
+
+Open Mumla from the keyboard (owner decision, 2026-12-09): with Full Access and
+no live session, the large key reads "Open Mumla to start". A tap opens
+`mumla://keyboard/start`, which arms the session through the existing
+foreground-only start path and its model gate. The keyboard reaches
+`openURL:options:completionHandler:` through the responder chain, because
+`UIApplication.open` is unavailable to extensions at compile time. This
+replaces the earlier rule against responder-chain app hops, for internal
+TestFlight builds only. iOS 26.4 hides the host app, so the user goes back with
+the system ◀ link in the top-left corner; the setup sheet says so. If Mumla
+cannot be opened, the keyboard shows the written steps. Without Full Access the
+key shows the Full Access steps, as before.
 
 The keyboard therefore makes the session state obvious: the large record key
 says "Start a session in Mumla" or "Turn on Full Access" until dictation can
@@ -183,8 +193,10 @@ A Live Activity identifies the active microphone session and can end it.
 ## Platform Contract
 
 Apple does not document opening the containing app from a keyboard extension
-with NSExtensionContext.open. Do not use responder-chain tricks, private APIs,
-invisible URL buttons or automatic return-to-app claims. Start the session in
+with NSExtensionContext.open. Do not use private APIs, invisible URL buttons or
+automatic return-to-app claims. (Superseded for internal TestFlight builds on
+2026-12-09: the large key may open Mumla through the responder chain; see
+"Open Mumla from the keyboard" above.) Start the session in
 Mumla, switch back manually, then use the keyboard without another app switch.
 The keyboard gives a clear inactive/full-access state rather than a dead mic.
 Tapping an inactive mic shows the activation requirement inside the keyboard,

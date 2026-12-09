@@ -84,6 +84,26 @@ final class KeyboardViewController: UIInputViewController {
         else if client.snapshot.phase == .failed && client.snapshot.canRetry { client.send(.retry) }
         else { client.send(.start, documentID: textDocumentProxy.documentIdentifier) }
     }
+    /// Opens Mumla with `mumla://keyboard/start`, which starts the keyboard session in the app.
+    /// Internal TestFlight only: App Review guideline 4.4.1 does not let keyboards open other apps.
+    /// `UIApplication.open` is unavailable to extensions at compile time, so the call goes through the
+    /// responder chain to the process's application object (the method Raycast and Wispr Flow rely on).
+    /// iOS opens apps from keyboards only with Full Access. Returns false when no application was found.
+    func openMumlaToStartSession() -> Bool {
+        guard hasFullAccess else { return false }
+        let selector = NSSelectorFromString("openURL:options:completionHandler:")
+        var responder: UIResponder? = self
+        while let current = responder {
+            if let application = current as? UIApplication, application.responds(to: selector) {
+                typealias Open = @convention(c) (AnyObject, Selector, NSURL, NSDictionary, AnyObject?) -> Void
+                let open = unsafeBitCast(application.method(for: selector), to: Open.self)
+                open(application, selector, KeyboardSessionDestination.startURL as NSURL, NSDictionary(), nil)
+                return true
+            }
+            responder = current.next
+        }
+        return false
+    }
     func insertResult() {
         guard visible, hasFullAccess, let store = client.store, let result = client.result,
               client.snapshot.isAlive(), result.id == client.snapshot.resultID,
@@ -208,7 +228,8 @@ private struct KeyboardRoot: View {
             },
             onCorrection: { typing.toggleCorrection() }, onCursorMove: { controller?.moveCursor($0) },
             pendingAction: client.pending?.action, dictationOnly: keyboardIsDictationOnly,
-            showsNextKeyboard: client.showsGlobe)
+            showsNextKeyboard: client.showsGlobe,
+            onStartSession: { controller?.openMumlaToStartSession() ?? false })
     }
 }
 
