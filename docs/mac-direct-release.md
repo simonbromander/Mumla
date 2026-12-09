@@ -24,8 +24,9 @@
   Anonymous download and Ed25519 checks pass for builds 55, 54 and 53.
 - Website commit `9cc8f05194e6da5f7a154293aaf5cc036d177488` updates only Mac
   download/version references and their tests. All 21 unit and 48 browser
-  checks pass locally. The production worker is not yet published, because the
-  local Cloudflare login has expired. The live site still links to build 53.
+  checks pass locally. Production worker version
+  `56001a95-4215-41a2-8b4a-ab2102b96577` was published manually. The live
+  JavaScript matches the tested build, and all Mac links show build 55.
 - Updater installation/relaunch remains a target-Mac acceptance check.
   [Download and testing notes](https://github.com/simonbromander/Mumla-Releases/releases/tag/macos-1.0.1-55).
 
