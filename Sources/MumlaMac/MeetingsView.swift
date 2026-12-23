@@ -12,7 +12,9 @@ struct MeetingsView: View {
     @State private var query = ""
     @State private var speakerFilter = ""
     @State private var followLive = true
-    @State private var copied = false
+    /// The user scrolled up in the live transcript. Following waits until they return to the end.
+    @State private var readingBack = false
+    @State private var copiedMark: UUID?
     @State private var libraryQuery = ""
     @State private var showingSetup = false
     @State private var preferencesOpen = false
@@ -55,9 +57,10 @@ struct MeetingsView: View {
             if request != nil { showingSetup = true }
         }
         .onChange(of: meetings.selectedID) { _, id in
-            query = ""; speakerFilter = ""; copied = false; assigningSpeakerID = nil
+            query = ""; speakerFilter = ""; copiedMark = nil; readingBack = false; assigningSpeakerID = nil
             if id != nil { showingSetup = false }
         }
+        .mumlaClearsCopied($copiedMark)
         .sheet(item: $dialog) { item in
             switch item {
             case .correction(let meetingID, let segment, let speaker):
@@ -212,8 +215,23 @@ struct MeetingsView: View {
                             Color.clear.frame(height: 1).id("live-end")
                         }
                     }.padding(4).padding(.bottom, 8)
-                }.onChange(of: meeting.segments.count) { _, _ in
-                    if followLive && assigningSpeakerID == nil && meetings.activeID == meeting.id && query.isEmpty && speakerFilter.isEmpty { proxy.scrollTo("live-end", anchor: .bottom) }
+                        .background { UserScrollObserver { isAtEnd in readingBack = !isAtEnd } }
+                }
+                .overlay(alignment: .bottom) {
+                    if followLive && readingBack && meetings.activeID == meeting.id && query.isEmpty && speakerFilter.isEmpty {
+                        Button { readingBack = false; proxy.scrollTo("live-end", anchor: .bottom) } label: {
+                            Label(mText("Hoppa till live", "Jump to live"), systemImage: "arrow.down")
+                                .mumlaFont(size: 12).padding(.horizontal, 14).frame(minHeight: 36)
+                        }.buttonStyle(MumlaKeyStyle(radius: 8)).padding(.bottom, 12)
+                            .accessibilityIdentifier("meeting.jumpToLive")
+                    }
+                }
+                .onChange(of: followLive) { _, follows in
+                    guard follows && meetings.activeID == meeting.id else { return }
+                    readingBack = false; proxy.scrollTo("live-end", anchor: .bottom)
+                }
+                .onChange(of: meeting.segments.count) { _, _ in
+                    if followLive && !readingBack && assigningSpeakerID == nil && meetings.activeID == meeting.id && query.isEmpty && speakerFilter.isEmpty { proxy.scrollTo("live-end", anchor: .bottom) }
                 }
             }.accessibilityIdentifier("meeting.transcript")
             Divider()
@@ -234,8 +252,8 @@ struct MeetingsView: View {
     private func documentActions(_ meeting: MeetingRecord) -> some View {
         HStack(spacing: 8) {
             Button { copy(meeting.transcript()) } label: {
-                Label(copied ? mText("Kopierat", "Copied") : mText("Kopiera transkript", "Copy transcript"),
-                      systemImage: copied ? "checkmark" : "doc.on.doc")
+                Label { Text(copiedMark != nil ? mText("Kopierat", "Copied") : mText("Kopiera transkript", "Copy transcript")) }
+                    icon: { MumlaCopySymbol(copied: copiedMark != nil) }
                     .mumlaFont(size: 12).padding(.horizontal, 12).frame(minHeight: 44)
             }.buttonStyle(MumlaKeyStyle(radius: 8)).disabled(meeting.segments.isEmpty)
                 .help(mText("Kopiera hela mötet med talare och tider", "Copy the complete meeting with speakers and times"))
@@ -366,12 +384,43 @@ struct MeetingsView: View {
         return mText("Transkriberat ", "Transcribed ") + "\(MeetingRecord.timestamp(done)) / \(MeetingRecord.timestamp(total))"
     }
 
-    private func copy(_ text: String) { NSPasteboard.general.clearContents(); copied = NSPasteboard.general.setString(text, forType: .string) }
+    private func copy(_ text: String) { NSPasteboard.general.clearContents(); copiedMark = NSPasteboard.general.setString(text, forType: .string) ? UUID() : nil }
     private func export(_ meeting: MeetingRecord, format: MeetingExportFormat) {
         let panel = NSSavePanel(); panel.allowedContentTypes = [UTType(filenameExtension: format.rawValue) ?? .plainText]
         panel.nameFieldStringValue = "Mumla-" + meeting.createdAt.formatted(.iso8601.year().month().day()) + "." + format.rawValue
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do { try meeting.export(format).write(to: url, options: .atomic) }
         catch { meetings.error = error.localizedDescription }
+    }
+}
+
+/// Reports scrolling by the user, and whether it ended at the last line. Scrolling from code is not reported.
+private struct UserScrollObserver: NSViewRepresentable {
+    let onScroll: (_ isAtEnd: Bool) -> Void
+
+    func makeNSView(context: Context) -> ObserverView { ObserverView() }
+    func updateNSView(_ view: ObserverView, context: Context) { view.onScroll = onScroll }
+
+    final class ObserverView: NSView {
+        var onScroll: ((Bool) -> Void)?
+        private weak var observed: NSScrollView?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            let scrollView = window == nil ? nil : enclosingScrollView
+            guard scrollView !== observed else { return }
+            NotificationCenter.default.removeObserver(self)
+            observed = scrollView
+            guard let scrollView else { return }
+            NotificationCenter.default.addObserver(self, selector: #selector(userScrolled),
+                                                   name: NSScrollView.didLiveScrollNotification, object: scrollView)
+        }
+
+        @objc private func userScrolled() {
+            guard let observed, let document = observed.documentView else { return }
+            let visible = observed.documentVisibleRect
+            let distance = document.isFlipped ? document.bounds.maxY - visible.maxY : visible.minY - document.bounds.minY
+            onScroll?(distance <= 24)
+        }
     }
 }

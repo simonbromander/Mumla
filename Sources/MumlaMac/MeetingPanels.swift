@@ -47,7 +47,7 @@ struct MeetingCorrectionSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            MumlaPanelHeader(mText("Rätta transkript", "Correct transcript"), closeLabel: mText("Avbryt", "Cancel"), closeIdentifier: "meeting.edit.close") { dismiss() }
+            MumlaPanelHeader(mText("Rätta transkript", "Correct transcript"), closeLabel: mText("Avbryt", "Cancel"), closeIdentifier: "meeting.edit.close", escapeCloses: false) { dismiss() }
             VStack(alignment: .leading, spacing: 16) {
                 MumlaTextField(mText("Talare", "Speaker"), text: $speaker).accessibilityIdentifier("meeting.edit.speaker")
                 Text(mText("Transkript", "Transcript")).mumlaFont(size: 12, weight: .medium).foregroundStyle(palette.secondary)
@@ -83,7 +83,7 @@ struct MeetingDeletionSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             MumlaPanelHeader(audioOnly ? mText("Radera ljud?", "Delete audio?") : mText("Radera möte?", "Delete meeting?"),
-                             closeLabel: mText("Avbryt", "Cancel"), closeIdentifier: "meeting.delete.close") { dismiss() }
+                             closeLabel: mText("Avbryt", "Cancel"), closeIdentifier: "meeting.delete.close", escapeCloses: false) { dismiss() }
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     Label(audioOnly ? mText("Endast inspelningen", "Recording only") : mText("Inspelning och transkript", "Recording and transcript"),
@@ -172,7 +172,7 @@ struct MeetingExitSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            MumlaPanelHeader(mText("Avsluta Mumla?", "Quit Mumla?"), closeLabel: mText("Avbryt", "Cancel")) { cancel() }
+            MumlaPanelHeader(mText("Avsluta Mumla?", "Quit Mumla?"), closeLabel: mText("Avbryt", "Cancel"), escapeCloses: false) { cancel() }
             VStack(alignment: .leading, spacing: 18) {
                 Label(reason == .recording ? mText("Ett möte spelas in", "A meeting is recording") : mText("Transkribering pågår", "Transcription in progress"),
                       systemImage: reason == .recording ? "record.circle" : "waveform")

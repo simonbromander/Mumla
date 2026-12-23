@@ -99,6 +99,33 @@ final class PillRenderingTests: XCTestCase {
         XCTAssertFalse(controller.window.ignoresMouseEvents)
     }
 
+    func testPillKeepsItsLastFrameUntilThePanelIsGone() throws {
+        _ = NSApplication.shared
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let coordinator = makeCoordinator(directory: directory)
+        let presentation = PillPresentation()
+        presentation.isOnScreen = true
+        coordinator.pillState = .transcribing
+        let view = NSHostingView(rootView: PillView(coordinator: coordinator, presentation: presentation))
+        view.frame = NSRect(x: 0, y: 0, width: 380, height: 92)
+        func render() throws -> Data {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+            view.layoutSubtreeIfNeeded()
+            let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+            view.cacheDisplay(in: view.bounds, to: bitmap)
+            return try XCTUnwrap(bitmap.tiffRepresentation)
+        }
+        let transcribing = try render()
+        coordinator.pillState = .hidden
+        XCTAssertEqual(try render(), transcribing, "The fade must not show the idle recorder")
+        presentation.isOnScreen = false
+        XCTAssertNotEqual(try render(), transcribing)
+        presentation.isOnScreen = true
+        coordinator.pillState = .message("Next")
+        XCTAssertNotEqual(try render(), transcribing)
+    }
+
     func testMinimalRecordingSizeIsStableAndOtherStatesRemainReadable() {
         for state in [PillState.listening(elapsedSeconds: 0), .listening(elapsedSeconds: 599), .handsFree(elapsedSeconds: 600)] {
             XCTAssertEqual(PillView.size(for: state, style: .minimal), NSSize(width: 104, height: 30))

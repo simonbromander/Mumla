@@ -481,6 +481,8 @@ public struct MumlaKeyboardView: View {
         .frame(maxWidth: .infinity, minHeight: compact ? 48 : 60, maxHeight: compact ? 48 : 60, alignment: .leading)
         .background(palette.lcd).clipShape(RoundedRectangle(cornerRadius: 5))
         .padding(3).mumlaRecess(radius: 7)
+        // The keyboard has a fixed height, so its display does not grow.
+        .dynamicTypeSize(...DynamicTypeSize.large)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(status).accessibilityValue(notice ?? detail)
         .accessibilityIdentifier("keyboard.status")

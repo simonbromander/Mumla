@@ -20,7 +20,7 @@ public struct MumlaTranscriptStrip: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityIdentifier("latestTranscript.preview")
             Button(action: copy) {
-                Image(systemName: copied ? "checkmark" : "doc.on.doc")
+                MumlaCopySymbol(copied: copied)
                     .mumlaFont(size: 18, weight: .medium).frame(width: 44, height: 44)
             }.buttonStyle(MumlaKeyStyle(feedback: false)).disabled(text == nil)
                 .accessibilityLabel(mText("Kopiera transkript", "Copy transcript"))
@@ -36,6 +36,7 @@ public struct MumlaTranscriptStrip: View {
                 .help(mText("Dela transkript", "Share transcript"))
         }
         .padding(8).padding(.leading, 6).frame(height: palette.skin == .native ? 76 : 60).mumlaRecess(radius: 8)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .accessibilityElement(children: .contain)
     }
 }
