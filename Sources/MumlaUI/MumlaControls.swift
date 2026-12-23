@@ -3,12 +3,14 @@ import SwiftUI
 public struct MumlaRecordingLight: View {
     @MumlaTheme private var palette
     private let recording: Bool
+    private let onDisplay: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    public init(recording: Bool) { self.recording = recording }
+    /// - Parameter onDisplay: Pass false when the light sits on the chassis instead of the sage display.
+    public init(recording: Bool, onDisplay: Bool = true) { self.recording = recording; self.onDisplay = onDisplay }
     public var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 24, paused: !recording || reduceMotion)) { context in
-            let opacity = recording && !reduceMotion ? 0.72 + 0.28 * sin(context.date.timeIntervalSinceReferenceDate * .pi / 0.85) : 1
-            Circle().fill(recording ? palette.recording : palette.skin == .native ? palette.secondary : palette.lcdInk.opacity(0.65)).opacity(opacity)
+            let opacity = recording && !reduceMotion ? 0.90 + 0.10 * sin(context.date.timeIntervalSinceReferenceDate * .pi / 0.85) : 1
+            Circle().fill(recording ? (onDisplay ? palette.lcdRecording : palette.recording) : palette.skin == .native ? palette.secondary : palette.lcdInk.opacity(0.65)).opacity(opacity)
         }.frame(width: 7, height: 7).accessibilityHidden(true)
     }
 }
@@ -18,12 +20,16 @@ public struct MumlaPanelHeader: View {
     private let title: String
     private let closeLabel: String
     private let closeIdentifier: String
+    private let escapeCloses: Bool
     private let close: () -> Void
 
-    public init(_ title: String, closeLabel: String, closeIdentifier: String = "panel.close", close: @escaping () -> Void) {
+    /// - Parameter escapeCloses: Pass false when the panel already has its own cancel key.
+    public init(_ title: String, closeLabel: String, closeIdentifier: String = "panel.close", escapeCloses: Bool = true,
+                close: @escaping () -> Void) {
         self.title = title
         self.closeLabel = closeLabel
         self.closeIdentifier = closeIdentifier
+        self.escapeCloses = escapeCloses
         self.close = close
     }
 
@@ -33,6 +39,7 @@ public struct MumlaPanelHeader: View {
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             MumlaIconButton("xmark", label: closeLabel, action: close)
+                .keyboardShortcut(escapeCloses ? .cancelAction : nil)
                 .accessibilityIdentifier(closeIdentifier)
         }
         .padding(24)
@@ -125,6 +132,7 @@ public struct MumlaSwitchStyle: ToggleStyle {
                         .frame(width: 28, height: 28).padding(4)
                 }
                 .frame(width: 68, height: 36).mumlaRecess(radius: 7)
+                .dynamicTypeSize(...DynamicTypeSize.large)
                 .padding(.vertical, 4).opacity(enabled ? 1 : 0.5)
                 .animation(reduceMotion ? nil : .spring(response: 0.22, dampingFraction: 0.8), value: configuration.isOn)
             }.contentShape(Rectangle())

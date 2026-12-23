@@ -25,7 +25,9 @@ final class DictationSession: ObservableObject {
     @Published private(set) var modelIsWarm = false
     @Published var error: String?
     @Published var selectedRecord: DictationRecord?
-    @Published var copiedID: UUID?
+    @Published private(set) var copiedID: UUID?
+    @Published private(set) var removedWord: RemovedDictionaryEntry?
+    private var copiedTask: Task<Void, Never>?
     private let historyStore: DictationHistoryStore
     private let dictionaryStore: DictionaryStore
     private let installer = ModelInstaller()
@@ -369,10 +371,16 @@ final class DictationSession: ObservableObject {
         UIPasteboard.general.string = record.text
         copiedID = record.id
         MumlaFeedback.success()
+        copiedTask?.cancel()
+        copiedTask = Task { [weak self] in
+            do { try await Task.sleep(for: MumlaFeedback.copiedDuration) } catch { return }
+            self?.copiedID = nil
+        }
     }
     func addWord(original: String, replacement: String) -> Bool {
         do {
             dictionary = try dictionaryStore.add(original: original, replacement: replacement)
+            removedWord = nil
             MumlaFeedback.success()
             return true
         } catch {
@@ -414,9 +422,20 @@ final class DictationSession: ObservableObject {
     }
 
     func deleteWord(_ entry: DictionaryEntry) {
-        do { dictionary = try dictionaryStore.delete(id: entry.id) }
-        catch { self.error = error.localizedDescription }
+        do {
+            let removed = RemovedDictionaryEntry(entry, in: dictionary)
+            dictionary = try dictionaryStore.delete(id: entry.id)
+            removedWord = removed
+        } catch { self.error = error.localizedDescription }
     }
+    func undoDeleteWord() {
+        guard let removedWord else { return }
+        do {
+            dictionary = try dictionaryStore.restore(removedWord)
+            self.removedWord = nil
+        } catch { self.error = error.localizedDescription }
+    }
+    func clearRemovedWord() { removedWord = nil }
     private func deactivateAudio() { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
     private func discardPending(_ audioURL: URL? = nil) {
         let completed = audioURL ?? (FileManager.default.fileExists(atPath: keyboardPendingURL.path) ? keyboardPendingURL : pendingURL)

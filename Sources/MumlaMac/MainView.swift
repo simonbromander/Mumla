@@ -16,7 +16,7 @@ struct MainView: View {
     @State private var original = ""
     @State private var replacement = ""
     @State private var selectedRecord: DictationRecord?
-    @State private var copied = false
+    @State private var copiedID: UUID?
     @State private var showAbout = false
     @State private var textRequest: TranscriptTextRequest?
     @State private var showTextPreferences = false
@@ -68,6 +68,7 @@ struct MainView: View {
         .onAppear { if coordinator.settingsOpenRequest != nil { selection = .settings } }
         .sheet(isPresented: $coordinator.isOnboardingVisible) { OnboardingView(coordinator: coordinator) }
         .sheet(item: $selectedRecord) { record in transcriptDetail(record) }
+        .mumlaClearsCopied($copiedID)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in permissionTick += 1 }
     }
 
@@ -110,11 +111,13 @@ struct MainView: View {
 
     private func transcriptDetail(_ record: DictationRecord) -> some View {
         let current = coordinator.history.first(where: { $0.id == record.id }) ?? record
+        let copied = copiedID == record.id
         return VStack(alignment: .leading, spacing: 20) {
             HStack {
                 Text(record.createdAt.formatted(date: .abbreviated, time: .shortened)).foregroundStyle(palette.secondary)
                 Spacer()
                 MumlaIconButton("xmark", label: mText("Stäng", "Close")) { selectedRecord = nil }
+                    .keyboardShortcut(.cancelAction)
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
@@ -126,7 +129,7 @@ struct MainView: View {
                 if current.originalText != nil {
                     MumlaIconButton("arrow.uturn.backward", label: mText("Återställ original", "Restore original")) {
                         coordinator.restoreOriginal(current)
-                        copied = false
+                        copiedID = nil
                     }
                 }
                 MumlaIconButton("text.badge.checkmark", label: mText("Formatera text", "Format text")) {
@@ -142,10 +145,9 @@ struct MainView: View {
                 // Copy is the main action here, so it is the one labelled, accent key.
                 Button {
                     NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(current.text, forType: .string)
-                    copied = true
+                    copiedID = NSPasteboard.general.setString(current.text, forType: .string) ? current.id : nil
                 } label: {
-                    Label(mText("Kopiera", "Copy"), systemImage: copied ? "checkmark" : "doc.on.doc")
+                    Label { Text(mText("Kopiera", "Copy")) } icon: { MumlaCopySymbol(copied: copied) }
                         .padding(.horizontal, 16).frame(height: 44)
                 }
                 .buttonStyle(MumlaKeyStyle(prominent: true))
@@ -159,7 +161,7 @@ struct MainView: View {
                                          summarizer: coordinator.transcriptSummarizer) { text in
                     if request.action == .format { try coordinator.applyFormatting(request.record, text: text) }
                     else { try coordinator.applySummary(request.record, text: text) }
-                    copied = false
+                    copiedID = nil
                 }
             }
     }
@@ -235,15 +237,15 @@ struct MainView: View {
                         else { Task { await coordinator.toggleHandsFreeDictation() } }
                     }.disabled(!coordinator.isMeetingActive && (coordinator.modelDirectory == nil || coordinator.pillState == .transcribing))
                     MumlaTransportKey("text.alignleft", title: mText("Senaste", "Latest"), compact: compact) {
-                        copied = false
                         selectedRecord = coordinator.history.first
                     }.disabled(coordinator.history.isEmpty)
                 }.padding(compact ? 12 : 18).mumlaSurface(radius: 14)
                 if setupComplete || !coordinator.history.isEmpty {
-                    MumlaTranscriptStrip(preview: coordinator.history.first?.compactPreview, text: coordinator.history.first?.text, copied: copied) {
+                    MumlaTranscriptStrip(preview: coordinator.history.first?.compactPreview, text: coordinator.history.first?.text,
+                                         copied: copiedID != nil && copiedID == coordinator.history.first?.id) {
                         guard let record = coordinator.history.first else { return }
                         NSPasteboard.general.clearContents()
-                        copied = NSPasteboard.general.setString(record.text, forType: .string)
+                        copiedID = NSPasteboard.general.setString(record.text, forType: .string) ? record.id : nil
                     }
                 }
                 if !compact {
@@ -253,7 +255,6 @@ struct MainView: View {
             .frame(maxWidth: 560, maxHeight: 680)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
         }
-        .onChange(of: coordinator.history.first?.id) { _, _ in copied = false }
     }
 
     private var isRecording: Bool {
@@ -298,8 +299,8 @@ struct MainView: View {
                     if records.isEmpty {
                         if query.isEmpty {
                             MumlaEmptyState(mText("Inga dikteringar än", "No dictations yet"), symbol: "text.alignleft",
-                                            detail: mText("Håll \(triggerKeyName) i valfri app och prata. Allt du dikterar sparas här, bara på den här Macen.",
-                                                          "Hold \(triggerKeyName) in any app and talk. Everything you dictate is saved here, only on this Mac."))
+                                            detail: mText("Håll \(triggerKeyName) i valfri app och prata. De \(DictationHistoryStore.defaultLimit) senaste dikteringarna sparas här, bara på den här Macen.",
+                                                          "Hold \(triggerKeyName) in any app and talk. Your latest \(DictationHistoryStore.defaultLimit) dictations are saved here, only on this Mac."))
                                 .frame(minHeight: 220)
                         } else {
                             MumlaEmptyState(mText("Inga träffar för ”\(query)”", "No results for “\(query)”"), symbol: "magnifyingglass",
@@ -310,7 +311,6 @@ struct MainView: View {
                     }
                     ForEach(records) { record in
                         Button {
-                            copied = false
                             selectedRecord = record
                         } label: {
                             VStack(alignment: .leading, spacing: 12) {
@@ -343,13 +343,14 @@ struct MainView: View {
             }.onSubmit(addDictionaryEntry)
             ScrollView {
                 LazyVStack(spacing: 0) {
-                    if coordinator.dictionaryEntries.isEmpty {
+                    if coordinator.dictionaryEntries.isEmpty && coordinator.removedDictionaryEntry == nil {
                         MumlaEmptyState(mText("Lär Mumla dina ord", "Teach Mumla your words"), symbol: "text.book.closed",
                                         detail: mText("Lägg till namn och fackord som Mumla hör fel. Till exempel ”kuber netes” → ”Kubernetes”. Tryck Retur för att spara.",
                                                       "Add names and terms that Mumla mishears. For example “kuber netes” → “Kubernetes”. Press Return to save."))
                             .frame(minHeight: 200)
                     }
                     ForEach(coordinator.dictionaryEntries) { entry in
+                        if let removed = coordinator.removedDictionaryEntry, removed.nextID == entry.id { undoRow(removed) }
                         HStack(spacing: 20) {
                             Text(entry.original).foregroundStyle(palette.secondary).frame(maxWidth: .infinity, alignment: .leading)
                             Image(systemName: "arrow.right").foregroundStyle(palette.secondary)
@@ -360,9 +361,16 @@ struct MainView: View {
                         }.padding(.vertical, 14)
                         Divider().opacity(0.6)
                     }
+                    if let removed = coordinator.removedDictionaryEntry, removed.nextID == nil { undoRow(removed) }
                 }
             }
-        }
+        }.onDisappear { coordinator.clearRemovedDictionaryEntry() }
+    }
+
+    @ViewBuilder private func undoRow(_ removed: RemovedDictionaryEntry) -> some View {
+        MumlaUndoRow(mText("”\(removed.entry.replacement)” togs bort", "“\(removed.entry.replacement)” deleted")) { coordinator.undoDeleteDictionaryEntry() }
+            .padding(.vertical, 10)
+        Divider().opacity(0.6)
     }
 
     private var canAddDictionaryEntry: Bool {

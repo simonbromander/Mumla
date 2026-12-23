@@ -989,7 +989,12 @@ final class MumlaUITests: XCTestCase {
         app.buttons["Ordlista"].tap()
         XCTAssertTrue(app.staticTexts["Kubernetes"].waitForExistence(timeout: 3))
         app.buttons["Ta bort Kubernetes"].tap()
-        XCTAssertTrue(app.staticTexts["Din ordlista är tom"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["dictionary.undo"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.staticTexts["Kubernetes"].exists)
+        app.buttons["dictionary.undo"].tap()
+        XCTAssertTrue(app.staticTexts["Kubernetes"].waitForExistence(timeout: 3))
+        app.buttons["Ta bort Kubernetes"].tap()
+        XCTAssertTrue(app.buttons["dictionary.undo"].waitForExistence(timeout: 3))
 
         app.buttons["Inställningar"].tap()
         XCTAssertTrue(app.staticTexts["Språkmodell"].waitForExistence(timeout: 3))

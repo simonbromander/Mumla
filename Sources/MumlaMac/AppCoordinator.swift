@@ -15,6 +15,7 @@ final class AppCoordinator: ObservableObject {
     @Published private(set) var waveformSamples = Array(repeating: 0.0, count: 43)
     @Published var history: [DictationRecord] = []
     @Published var dictionaryEntries: [DictionaryEntry] = []
+    @Published private(set) var removedDictionaryEntry: RemovedDictionaryEntry?
     @Published var languageMode: LanguageMode = .automatic
     @Published var settings: AppSettings = .default
     @Published var isOnboardingVisible = false { didSet { meetingDetection.activityChanged() } }
@@ -92,6 +93,7 @@ final class AppCoordinator: ObservableObject {
     @Published private(set) var isBusyForAppUpdate = false
     @Published private(set) var inputDevices: [AudioInputDevice] = []
     @Published private(set) var isFormattingDictation = false
+    private var isInstallPillDismissed = false
     @Published private(set) var dictationFormattingStatus: String?
     /// The mode for the dictation in progress. Set when recording starts, changeable from the pill.
     @Published private(set) var activeDictationStyle: DictationStyle = .original
@@ -470,7 +472,7 @@ final class AppCoordinator: ObservableObject {
                 let result = try await transcriber.transcribe(audioURL: audioURL, language: initialLanguage)
                 rawText = result.text
             } else {
-                showError("Download model first")
+                showError(mText("Hämta modellen först", "Download model first"))
                 return
             }
 
@@ -481,7 +483,7 @@ final class AppCoordinator: ObservableObject {
             )
             let text = currentNormalizer.normalize(rawText, language: resolvedLanguage)
             guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                pillState = .message("Didn't catch that")
+                pillState = .message(mText("Uppfattade inget", "Didn't catch that"))
                 scheduleHidePill()
                 return
             }
@@ -654,7 +656,7 @@ final class AppCoordinator: ObservableObject {
         elapsedTimer?.invalidate()
         elapsedTimer = nil
         inputLevel = 0
-        pillState = .message("Cancelled")
+        pillState = .message(mText("Avbrutet", "Cancelled"))
         scheduleHidePill()
     }
 
@@ -690,6 +692,7 @@ final class AppCoordinator: ObservableObject {
 
     func dismissPill() {
         guard activeMode == nil, pillState != .transcribing else { return }
+        if case .preparing = pillState { isInstallPillDismissed = true }
         pasteVerificationTask?.cancel()
         hidePillTask?.cancel()
         pillState = .hidden
@@ -959,6 +962,7 @@ final class AppCoordinator: ObservableObject {
     func addDictionaryEntry(original: String, replacement: String) {
         do {
             dictionaryEntries = try dictionaryStore.add(original: original, replacement: replacement)
+            removedDictionaryEntry = nil
             statusText = "Dictionary updated"
         } catch {
             showError(error.localizedDescription)
@@ -967,12 +971,27 @@ final class AppCoordinator: ObservableObject {
 
     func deleteDictionaryEntry(_ entry: DictionaryEntry) {
         do {
+            let removed = RemovedDictionaryEntry(entry, in: dictionaryEntries)
             dictionaryEntries = try dictionaryStore.delete(id: entry.id)
+            removedDictionaryEntry = removed
             statusText = "Dictionary updated"
         } catch {
             showError(error.localizedDescription)
         }
     }
+
+    func undoDeleteDictionaryEntry() {
+        guard let removedDictionaryEntry else { return }
+        do {
+            dictionaryEntries = try dictionaryStore.restore(removedDictionaryEntry)
+            self.removedDictionaryEntry = nil
+            statusText = "Dictionary updated"
+        } catch {
+            showError(error.localizedDescription)
+        }
+    }
+
+    func clearRemovedDictionaryEntry() { removedDictionaryEntry = nil }
 
     func showOnboarding() {
         onboardingStep = .value
@@ -1007,6 +1026,15 @@ final class AppCoordinator: ObservableObject {
         scheduleHidePill()
     }
 
+    /// Updates the download pill. Once closed it stays closed until the trigger key asks for it again.
+    func showInstallProgress(_ fraction: Double) {
+        guard !isMeetingActive, !isInstallPillDismissed else { return }
+        let isPresented: Bool
+        if case .preparing = pillState { isPresented = true } else { isPresented = false }
+        pillState = .preparing(progress: fraction)
+        if !isPresented { showPill?() }
+    }
+
     func installModel() {
         guard !isInstallingAppUpdate, modelInstallTask == nil else { return }
 
@@ -1019,6 +1047,7 @@ final class AppCoordinator: ObservableObject {
                     detail: "Starting download"
                 )
                 self.statusText = "Downloading model"
+                self.isInstallPillDismissed = false
                 if !self.isMeetingActive {
                     self.pillState = .preparing(progress: 0)
                     self.showPill?()
@@ -1031,9 +1060,8 @@ final class AppCoordinator: ObservableObject {
                         guard let self else { return }
                         self.modelInstallProgress = progress
                         self.statusText = progress.statusTitle
-                        if !self.isMeetingActive && (progress.phase == .downloading || progress.phase == .compiling) {
-                            self.pillState = .preparing(progress: progress.fraction)
-                            self.showPill?()
+                        if progress.phase == .downloading || progress.phase == .compiling {
+                            self.showInstallProgress(progress.fraction)
                         }
                     }
                 }
@@ -1043,7 +1071,7 @@ final class AppCoordinator: ObservableObject {
                     self.transcriber = LocalPianissimoTranscriber(modelDirectory: directory)
                     self.statusText = "Ready"
                     if !self.isMeetingActive {
-                        self.pillState = .message("Model ready")
+                        self.pillState = .message(mText("Modellen är klar", "Model ready"))
                         self.showPill?()
                         self.scheduleHidePill()
                     }
@@ -1059,7 +1087,7 @@ final class AppCoordinator: ObservableObject {
                     )
                     self.statusText = "Model install failed"
                     if !self.isMeetingActive {
-                        self.pillState = .message("Model install failed")
+                        self.pillState = .message(mText("Modellen kunde inte installeras", "Model install failed"))
                         self.showPill?()
                         self.scheduleHidePill()
                     }
@@ -1136,7 +1164,7 @@ final class AppCoordinator: ObservableObject {
                     replacement: entry.replacement
                 )
                 self.statusText = "Learned \(entry.replacement)"
-                self.pillState = .message("Learned \(entry.replacement)")
+                self.pillState = .message(mText("Lärde mig \(entry.replacement)", "Learned \(entry.replacement)"))
                 self.showPill?()
                 self.scheduleHidePill()
             } catch {
@@ -1213,9 +1241,10 @@ final class AppCoordinator: ObservableObject {
 
         guard transcriber != nil else {
             if isInstallingModel {
+                isInstallPillDismissed = false
                 pillState = .preparing(progress: modelInstallProgress.fraction)
             } else {
-                pillState = .message("Download model first")
+                pillState = .message(mText("Hämta modellen först", "Download model first"))
                 showMainWindow?()
             }
             showPill?()
@@ -1232,7 +1261,7 @@ final class AppCoordinator: ObservableObject {
         guard pendingStartID == startID else { return }
         pendingStartID = nil
         guard permission else {
-            pillState = .message("Microphone permission needed")
+            pillState = .message(mText("Mikrofonen behöver tillåtas", "Microphone permission needed"))
             showPill?()
             scheduleHidePill()
             return

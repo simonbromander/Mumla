@@ -29,6 +29,7 @@ public struct TranscriptFormattingView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var result: FormattingResult?
     @State private var showOriginal = false
     @State private var saveFailed = false
@@ -121,7 +122,7 @@ public struct TranscriptFormattingView: View {
 
     private var conversationContext: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Button { contextExpanded.toggle() } label: {
+            Button { withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { contextExpanded.toggle() } } label: {
                 HStack {
                     Text(mText("Kontext (valfritt)", "Context (optional)"))
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -147,7 +148,7 @@ public struct TranscriptFormattingView: View {
                     Button(mText("Uppdatera förslag", "Update preview")) { attempt += 1 }
                         .buttonStyle(MumlaKeyStyle()).disabled(result == nil || scenePhase != .active)
                         .accessibilityIdentifier("format.update-context")
-                }
+                }.transition(.opacity)
             }
         }
     }

@@ -211,6 +211,40 @@ final class TranscriptPillTests: XCTestCase {
     }
 
     @MainActor
+    func testClosedDownloadPillStaysClosedWhileProgressContinues() {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally(); try? FileManager.default.removeItem(at: directory) }
+        let coordinator = makeCoordinator(directory: directory, pasteboard: board)
+        var presentations = 0
+        coordinator.showPill = { presentations += 1 }
+        coordinator.showInstallProgress(0.1)
+        coordinator.showInstallProgress(0.2)
+        XCTAssertEqual(coordinator.pillState, .preparing(progress: 0.2))
+        XCTAssertEqual(presentations, 1)
+        coordinator.dismissPill()
+        coordinator.showInstallProgress(0.3)
+        XCTAssertEqual(coordinator.pillState, .hidden)
+        XCTAssertEqual(presentations, 1)
+    }
+
+    @MainActor
+    func testDeletedDictionaryWordCanBeRestored() {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally(); try? FileManager.default.removeItem(at: directory) }
+        let coordinator = makeCoordinator(directory: directory, pasteboard: board)
+        coordinator.addDictionaryEntry(original: "kuber netes", replacement: "Kubernetes")
+        coordinator.addDictionaryEntry(original: "swift ui", replacement: "SwiftUI")
+        let entries = coordinator.dictionaryEntries
+        coordinator.deleteDictionaryEntry(entries[0])
+        XCTAssertEqual(coordinator.dictionaryEntries, [entries[1]])
+        coordinator.undoDeleteDictionaryEntry()
+        XCTAssertEqual(coordinator.dictionaryEntries, entries)
+        XCTAssertNil(coordinator.removedDictionaryEntry)
+    }
+
+    @MainActor
     func testTriggerSelectionPersistsAndNotifiesMonitor() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let board = NSPasteboard.withUniqueName()
