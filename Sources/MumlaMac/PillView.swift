@@ -3,8 +3,8 @@ import MumlaUI
 import SwiftUI
 
 struct PillView: View {
-    @MumlaTheme private var palette
     @ObservedObject var coordinator: AppCoordinator
+    @ObservedObject var presentation = PillPresentation()
     static let width: CGFloat = 380
     static let cornerRadius: CGFloat = 14
     static func height(for state: PillState, modes: Bool = false) -> CGFloat {
@@ -29,6 +29,32 @@ struct PillView: View {
     }
 
     var body: some View {
+        // The state is already .hidden while the panel fades out. Keep the last frame until it is gone.
+        PillContent(coordinator: coordinator, isFrozen: presentation.isOnScreen && coordinator.pillState == .hidden)
+            .equatable()
+    }
+}
+
+/// Whether the panel is on screen, including while it fades out.
+@MainActor
+final class PillPresentation: ObservableObject {
+    @Published var isOnScreen = false
+}
+
+/// Does not observe the coordinator itself. PillView passes each change on, except while frozen.
+private struct PillContent: View, Equatable {
+    @MumlaTheme private var palette
+    let coordinator: AppCoordinator
+    let isFrozen: Bool
+
+    init(coordinator: AppCoordinator, isFrozen: Bool) {
+        self.coordinator = coordinator; self.isFrozen = isFrozen
+    }
+
+    /// Equal means "keep what is drawn", so only a frozen update counts as equal.
+    nonisolated static func == (_: PillContent, new: PillContent) -> Bool { new.isFrozen }
+
+    var body: some View {
         Group {
             if case let .transcript(record, copied) = coordinator.pillState {
                 transcript(record, copied: copied)
@@ -44,12 +70,12 @@ struct PillView: View {
             }
         }
         .padding(isMinimalOverlay ? 4 : 8)
-        .frame(width: Self.size(for: coordinator.pillState, style: coordinator.settings.dictationOverlayStyle,
+        .frame(width: PillView.size(for: coordinator.pillState, style: coordinator.settings.dictationOverlayStyle,
                                 modes: coordinator.showsDictationModes).width,
-               height: Self.size(for: coordinator.pillState, style: coordinator.settings.dictationOverlayStyle,
+               height: PillView.size(for: coordinator.pillState, style: coordinator.settings.dictationOverlayStyle,
                                  modes: coordinator.showsDictationModes).height)
-        .mumlaSurface(radius: Self.cornerRadius(for: coordinator.pillState, style: coordinator.settings.dictationOverlayStyle), opacity: isMinimalOverlay ? 0.72 : 0.88)
-        .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius(for: coordinator.pillState, style: coordinator.settings.dictationOverlayStyle), style: .continuous))
+        .mumlaSurface(radius: PillView.cornerRadius(for: coordinator.pillState, style: coordinator.settings.dictationOverlayStyle), opacity: isMinimalOverlay ? 0.72 : 0.88)
+        .clipShape(RoundedRectangle(cornerRadius: PillView.cornerRadius(for: coordinator.pillState, style: coordinator.settings.dictationOverlayStyle), style: .continuous))
         .mumlaAppearance()
         .mumlaFont(.body)
         .accessibilityElement(children: .contain)
@@ -117,7 +143,7 @@ struct PillView: View {
 
     private var minimalRecorder: some View {
         HStack(spacing: 6) {
-            MumlaRecordingLight(recording: recording)
+            MumlaRecordingLight(recording: recording, onDisplay: false)
             if recording {
                 Text(coordinator.isCommandDictation ? "EDIT" : "REC").mumlaFont(size: 9, weight: .semibold)
                 Text(elapsed).mumlaFont(size: 12).monospacedDigit()
@@ -136,7 +162,7 @@ struct PillView: View {
     }
 
     private var isMinimalOverlay: Bool {
-        Self.usesMinimalLayout(for: coordinator.pillState, style: coordinator.settings.dictationOverlayStyle)
+        PillView.usesMinimalLayout(for: coordinator.pillState, style: coordinator.settings.dictationOverlayStyle)
     }
 
     private var recorder: some View {
@@ -231,7 +257,7 @@ struct PillView: View {
                 : coordinator.isFormattingDictation ? mText("FORMATERAR", "FORMATTING") : mText("TRANSKRIBERAR", "TRANSCRIBING")
         case let .message(message): message
         case .transcript: mText("TEXTEN ÄR KLAR", "TRANSCRIPT READY")
-        case .hidden: "MUMla"
+        case .hidden: "MUMLA"
         }
     }
     private var language: String {

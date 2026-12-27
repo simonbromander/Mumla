@@ -73,6 +73,7 @@ public struct MumlaPalette {
     public var recording: Color { skin == .native ? .red : MumlaStyle.recording }
     public var lcd: Color { skin == .native ? panel : MumlaStyle.lcd }
     public var lcdEnd: Color { skin == .native ? panel : MumlaStyle.lcdEnd }
+    public var lcdRecording: Color { skin == .native ? .red : MumlaStyle.lcdRecording }
     public var lcdInk: Color { skin == .native ? ink : MumlaStyle.lcdInk }
     public var backdropTop: Color { skin == .native ? background : MumlaStyle.backdropTop }
     public var surfaceTop: Color { skin == .native ? panel : MumlaStyle.surfaceTop }
@@ -121,12 +122,27 @@ public extension View {
 
 private struct MumlaFontModifier: ViewModifier {
     @MumlaTheme private var palette
-    var textStyle: Font.TextStyle = .body
-    var size: CGFloat?
-    var weight: Font.Weight?
+    /// Follows the text size setting on iOS. macOS has no such setting, so there it returns the size as it is.
+    @ScaledMetric private var scaledSize: CGFloat
+    private let textStyle: Font.TextStyle?
+    private let weight: Font.Weight?
+
+    init(textStyle: Font.TextStyle, weight: Font.Weight?) {
+        self.textStyle = textStyle; self.weight = weight
+        _scaledSize = ScaledMetric(wrappedValue: 0, relativeTo: textStyle)
+    }
+    init(size: CGFloat, weight: Font.Weight?) {
+        textStyle = nil; self.weight = weight
+        #if os(iOS)
+        let size = max(11, size)
+        #endif
+        // Large type grows less, as in the system styles.
+        _scaledSize = ScaledMetric(wrappedValue: size, relativeTo: size >= 28 ? .largeTitle : .body)
+    }
+
     func body(content: Content) -> some View {
-        let base = size.map { Font.system(size: $0, design: palette.skin.fontDesign) }
-            ?? .system(textStyle, design: palette.skin.fontDesign)
+        let base = textStyle.map { Font.system($0, design: palette.skin.fontDesign) }
+            ?? .system(size: scaledSize, design: palette.skin.fontDesign)
         content.font(weight.map { base.weight($0) } ?? base)
     }
 }

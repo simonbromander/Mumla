@@ -119,10 +119,11 @@ struct TranscriptSheet: View {
                         .mumlaFont(size: 18, weight: .medium).frame(width: 44, height: 44)
                 }.buttonStyle(MumlaKeyStyle()).accessibilityLabel(mText("Dela transkript", "Share transcript")).accessibilityIdentifier("transcript.share")
                 Button { session.copy(currentRecord) } label: {
-                    Image(systemName: session.copiedID == record.id ? "checkmark" : "doc.on.doc")
+                    MumlaCopySymbol(copied: session.copiedID == record.id)
                         .mumlaFont(size: 18, weight: .medium).frame(width: 44, height: 44)
-                }.buttonStyle(MumlaKeyStyle(feedback: false)).accessibilityLabel(mText("Kopiera transkript", "Copy transcript")).accessibilityIdentifier("transcript.copy")
-            }.padding(24).background(palette.background).overlay(alignment: .top) { Divider() }
+                }.buttonStyle(MumlaKeyStyle(feedback: false)).accessibilityLabel(mText("Kopiera transkript", "Copy transcript"))
+                    .accessibilityValue(session.copiedID == record.id ? mText("Kopierat", "Copied") : "").accessibilityIdentifier("transcript.copy")
+            }.dynamicTypeSize(...DynamicTypeSize.xxxLarge).padding(24).background(palette.background).overlay(alignment: .top) { Divider() }
         }
         .background { MumlaBackdrop() }.tint(palette.accent)
         .presentationBackground(palette.background)

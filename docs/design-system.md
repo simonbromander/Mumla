@@ -22,7 +22,8 @@ waveform or decorative playback controls are shown.
 
 - Graphite background and molded, beveled key faces.
 - Sage display with dark text and a restrained scanline texture.
-- Red is reserved for recording and the primary transport key.
+- Red is reserved for recording and the primary transport key. The recording light
+  uses a darker red on the sage display, because the housing red is too pale there.
 - Raised keys move down two points when pressed. Reduce Motion removes travel.
 - Opaque surfaces do not depend on transparency or a wallpaper for contrast.
 - Disabled transport controls are dimmed and remain disabled until prerequisites
@@ -47,6 +48,25 @@ recessed fields and raised save key. Saving updates only the selected occurrence
 and adds a deterministic wordlist replacement for future dictations. Cancel does
 not mutate either store. A changed or deleted transcript invalidates the old
 selection instead of overwriting newer text. Copy and Share reflect corrections.
+
+## Text size
+
+Text follows the iOS text size setting, and 11 points is the smallest size on iOS.
+Instrument labels on the non-scrolling recorder stop at xxxLarge, and the meter
+and tab keys at xLarge. The tab keys show the system large-content viewer on touch
+and hold. The keyboard display has a fixed height and does not grow.
+
+## Feedback
+
+- A copy key shows a checkmark for 2.5 seconds, then returns to the copy icon.
+- Deleting a word leaves an Undo row in its place until the next word is added or
+  the dictionary closes.
+- The Mac dictation overlay keeps its last frame while it fades out, and stays on
+  the display where it appeared. A closed download overlay stays closed.
+- The live meeting transcript stops following when the user scrolls up. Jump to
+  live, or scrolling to the end, resumes it.
+- The meeting prompt opens unasked, so it rises 8 points and fades in over 200 ms.
+  Reduce Motion keeps only the fade.
 
 ## Haptics
 

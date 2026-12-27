@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import MumlaUI
+import QuartzCore
 import SwiftUI
 
 struct MeetingSuggestionView: View {
@@ -51,6 +52,8 @@ final class MeetingPromptWindowController {
     private let detection: MeetingDetectionCoordinator
     private let window: NSPanel
     private var observation: AnyCancellable?
+    private var presentationID = UUID()
+    private var isHiding = false
 
     init(detection: MeetingDetectionCoordinator) {
         self.detection = detection
@@ -65,7 +68,24 @@ final class MeetingPromptWindowController {
         }
     }
 
-    func hide() { window.orderOut(nil) }
+    func hide() {
+        guard window.isVisible, !isHiding else { return }
+        let id = UUID()
+        presentationID = id; isHiding = true
+        // Clicks go through as soon as the prompt starts to leave. show() sets this again.
+        window.ignoresMouseEvents = true
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.12
+            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            window.animator().alphaValue = 0
+        } completionHandler: {
+            Task { @MainActor in
+                guard self.presentationID == id else { return }
+                self.isHiding = false
+                self.window.orderOut(nil)
+            }
+        }
+    }
 
     #if DEBUG
     func focusForUITesting() { window.makeKeyAndOrderFront(nil) }
@@ -77,11 +97,26 @@ final class MeetingPromptWindowController {
         }, dismiss: { [weak detection] in detection?.dismiss(suggestion.id) }))
         view.wantsLayer = true; view.layer?.cornerRadius = 12; view.layer?.masksToBounds = true
         window.contentView = view
-        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) }) ?? NSScreen.main else { return }
+        let isShowing = window.isVisible && !isHiding
+        let pointerScreen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) }) ?? NSScreen.main
+        guard let screen = (isShowing ? window.screen : nil) ?? pointerScreen else { return }
+        presentationID = UUID(); isHiding = false
+        window.ignoresMouseEvents = false
         let size = view.fittingSize
-        window.setFrame(NSRect(x: screen.visibleFrame.maxX - size.width - 20, y: screen.visibleFrame.minY + 20,
-                               width: size.width, height: size.height), display: true)
+        let frame = NSRect(x: screen.visibleFrame.maxX - size.width - 20, y: screen.visibleFrame.minY + 20,
+                           width: size.width, height: size.height)
+        guard !isShowing else { window.setFrame(frame, display: true); return }
+        // Mumla opens this unasked, so it rises into place instead of popping up. Reduce Motion keeps only the fade.
+        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        if !window.isVisible { window.alphaValue = 0 }
+        window.setFrame(frame.offsetBy(dx: 0, dy: reduceMotion ? 0 : -8), display: true)
         window.orderFrontRegardless()
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.2
+            context.timingFunction = CAMediaTimingFunction(controlPoints: 0.23, 1, 0.32, 1)
+            window.animator().setFrame(frame, display: true)
+            window.animator().alphaValue = 1
+        }
     }
 }
 

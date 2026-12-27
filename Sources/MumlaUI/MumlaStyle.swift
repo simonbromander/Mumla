@@ -18,6 +18,8 @@ public enum MumlaStyle {
     public static let lcdEnd = mumlaAdaptive((0.94, 0.96, 0.89), (0.72, 0.83, 0.67))
     public static let lcdInk = Color(red: 0.10, green: 0.18, blue: 0.11)
     public static let recording = mumlaAdaptive((0.83, 0.25, 0.05), (0.91, 0.36, 0.28))
+    /// The chassis red is too pale on the sage display, above all in dark mode.
+    public static let lcdRecording = Color(red: 0.60, green: 0.06, blue: 0.04)
     public static let activeKey = Color(red: 0.96, green: 0.40, blue: 0.15)
     public static let surfaceTop = mumlaAdaptive((0.995, 0.995, 0.98), (0.19, 0.19, 0.19))
     public static let surfaceBottom = mumlaAdaptive((0.89, 0.90, 0.88), (0.13, 0.13, 0.13))
@@ -252,7 +254,8 @@ public struct MumlaWordmark: View {
             if palette.skin == .classic {
                 Text("/ 01").mumlaFont(size: 11, weight: .medium).foregroundStyle(palette.secondary)
             }
-        }.accessibilityElement(children: .ignore).accessibilityLabel("Mumla")
+        }.dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            .accessibilityElement(children: .ignore).accessibilityLabel("Mumla")
     }
 }
 
@@ -267,6 +270,7 @@ public struct MumlaIconButton: View {
         Button(action: action) {
             Image(systemName: symbol).mumlaFont(size: 17, weight: .regular)
                 .frame(width: 44, height: 44).contentShape(Rectangle())
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         }.buttonStyle(MumlaKeyStyle()).accessibilityLabel(label).help(label)
     }
 }
@@ -325,7 +329,7 @@ public struct MumlaRecorderDisplay: View {
                 Text(String(format: "%02d:%02d", Int(elapsed) / 60, Int(elapsed) % 60))
                     .mumlaFont(size: 56, weight: .light).monospacedDigit()
                     .lineLimit(1).minimumScaleFactor(0.75)
-                Text("MIN / SEC").mumlaFont(size: 9)
+                Text("MIN / SEC").mumlaFont(size: 9).lineLimit(1).minimumScaleFactor(0.75)
                 Spacer(minLength: 0)
             }.frame(minHeight: 64)
             Text(detail).mumlaFont(size: 12, weight: .medium).monospacedDigit()
@@ -360,6 +364,7 @@ public struct MumlaRecorderDisplay: View {
         }
         .mumlaDisplayLens()
         .padding(7).mumlaRecess(radius: 12)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 }
 
@@ -390,12 +395,16 @@ public struct MumlaInputMeter: View {
     public var level: Double
     public var active: Bool
     public var compact: Bool
-    public init(level: Double, active: Bool, compact: Bool = false) { self.level = level; self.active = active; self.compact = compact }
+    /// Recent levels, oldest first. The native style draws them as a waveform.
+    public var samples: [Double]
+    public init(level: Double, samples: [Double] = [], active: Bool, compact: Bool = false) {
+        self.level = level; self.samples = samples; self.active = active; self.compact = compact
+    }
     public var body: some View {
         if palette.skin == .native {
             HStack(spacing: 12) {
                 Image(systemName: "mic.fill").foregroundStyle(palette.secondary)
-                MumlaWaveform(samples: Array(repeating: active ? min(1, max(0, level)) : 0, count: 43), active: active)
+                MumlaWaveform(samples: active ? samples : [], active: active)
                     .frame(height: compact ? 20 : 32)
             }
             .padding(.horizontal, 16).frame(height: compact ? 44 : 56)
@@ -434,6 +443,8 @@ public struct MumlaInputMeter: View {
             }
         }
         .foregroundStyle(palette.secondary).padding(15).mumlaRecess(radius: 9)
+        // The readout and scale line up with the bars, so they grow only a little.
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(mText("Mikrofonnivå", "Microphone level"))
         .accessibilityValue(active ? String(format: "%.0f dB", 30 * log10(max(0.01, level))) : mText("Inaktiv", "Inactive"))
@@ -459,24 +470,32 @@ public struct MumlaTransportKey: View {
     }
     private var nativeKey: some View {
         VStack(spacing: 8) {
-            Button(action: action) {
-                Group {
-                    if busy { ProgressView() }
-                    else { Image(systemName: symbol).font(.system(size: primary ? 28 : 19, weight: .medium)) }
-                }
-                .frame(width: primary ? 64 : 44, height: primary ? 64 : 44)
-                .foregroundStyle(primary ? palette.recording : palette.ink)
+            ZStack {
+                // Side keys reserve the main key's height, so all three labels share one line.
+                if !primary { nativeButton(diameter: 64).hidden() }
+                nativeButton(diameter: primary ? 64 : 44)
+                    .accessibilityLabel(title).help(title)
             }
-            .buttonStyle(MumlaKeyStyle(feedback: false))
-            .buttonBorderShape(.circle)
-            .tint(primary ? palette.recording : palette.accent)
-            .accessibilityLabel(title).help(title)
             Text(title).mumlaFont(.caption).foregroundStyle(palette.secondary)
                 .lineLimit(1).minimumScaleFactor(0.75).accessibilityHidden(true)
         }.frame(maxWidth: .infinity).dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
+    private func nativeButton(diameter: CGFloat) -> some View {
+        Button(action: action) {
+            Group {
+                if busy { ProgressView() }
+                else { Image(systemName: symbol).font(.system(size: primary ? 28 : 19, weight: .medium)) }
+            }
+            .frame(width: diameter, height: diameter)
+            .foregroundStyle(primary ? palette.recording : palette.ink)
+        }
+        .buttonStyle(MumlaKeyStyle(feedback: false))
+        .buttonBorderShape(.circle)
+        .tint(primary ? palette.recording : palette.accent)
+    }
     private var classicKey: some View {
-        VStack(spacing: compact ? 8 : 13) {
+        let mainDiameter: CGFloat = compact ? 66 : 88
+        return VStack(spacing: compact ? 8 : 13) {
             Button(action: action) {
                 ZStack {
                     if busy { ProgressView().tint(palette.accent) }
@@ -485,7 +504,7 @@ public struct MumlaTransportKey: View {
                             .foregroundStyle(!enabled ? palette.secondary.opacity(0.35) : primary && !active ? palette.recording : palette.ink)
                     }
                 }
-                .frame(width: primary ? (compact ? 66 : 88) : 48, height: primary ? (compact ? 66 : 88) : 48)
+                .frame(width: primary ? mainDiameter : 48, height: primary ? mainDiameter : 48)
                 .contentShape(Circle())
             }
             .buttonStyle(MumlaKeyStyle(radius: 50, feedback: false))
@@ -493,10 +512,35 @@ public struct MumlaTransportKey: View {
             .background(Circle().fill(palette.socket.shadow(.inner(color: .black.opacity(0.4), radius: 2, y: 1))))
             .overlay(Circle().strokeBorder(.white.opacity(0.065), lineWidth: 1))
             .accessibilityLabel(title).help(title)
+            // Side keys reserve the main key's height, so all three labels share one line.
+            .frame(height: mainDiameter + 8)
             Text(title.uppercased()).mumlaFont(size: 9, weight: .medium)
                 .foregroundStyle(palette.secondary).lineLimit(1).minimumScaleFactor(0.7)
                 .accessibilityHidden(true)
-        }.frame(maxWidth: .infinity)
+        }.frame(maxWidth: .infinity).dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    }
+}
+
+/// The copy icon. It turns into a checkmark right after the text is copied.
+public struct MumlaCopySymbol: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private let copied: Bool
+    public init(copied: Bool) { self.copied = copied }
+    public var body: some View {
+        Image(systemName: copied ? "checkmark" : "doc.on.doc")
+            .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
+            .animation(.easeOut(duration: 0.15), value: copied)
+    }
+}
+
+public extension View {
+    /// Clears a "Copied" mark after a short while. Leaving the view or copying something else restarts it.
+    func mumlaClearsCopied(_ copied: Binding<UUID?>) -> some View {
+        task(id: copied.wrappedValue) {
+            guard copied.wrappedValue != nil else { return }
+            do { try await Task.sleep(for: MumlaFeedback.copiedDuration) } catch { return }
+            copied.wrappedValue = nil
+        }
     }
 }
 
@@ -542,6 +586,24 @@ public struct MumlaEmptyState: View {
                 Image(systemName: symbol).mumlaFont(size: 17, weight: .light)
                 Text(title).mumlaFont(size: 13)
             }.foregroundStyle(palette.secondary).frame(maxWidth: .infinity).padding(.vertical, 24)
+        }
+    }
+}
+
+/// Takes the place of a deleted row and offers to bring it back.
+public struct MumlaUndoRow: View {
+    @MumlaTheme private var palette
+    private let message: String
+    private let undo: () -> Void
+    public init(_ message: String, undo: @escaping () -> Void) { self.message = message; self.undo = undo }
+    public var body: some View {
+        HStack(spacing: 12) {
+            Text(message).mumlaFont(.subheadline).foregroundStyle(palette.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button(action: undo) {
+                Label(mText("Ångra", "Undo"), systemImage: "arrow.uturn.backward")
+                    .mumlaFont(.subheadline).padding(.horizontal, 14).frame(minHeight: 44)
+            }.buttonStyle(MumlaKeyStyle()).accessibilityIdentifier("dictionary.undo")
         }
     }
 }

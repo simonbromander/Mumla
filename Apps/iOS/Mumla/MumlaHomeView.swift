@@ -162,7 +162,7 @@ struct MumlaHomeView: View {
                     HStack(alignment: .center, spacing: 16) {
                         VStack(spacing: 10) {
                             display(compact: true)
-                            MumlaInputMeter(level: session.samples.last ?? 0, active: session.state == .recording, compact: true)
+                            MumlaInputMeter(level: session.samples.last ?? 0, samples: session.samples, active: session.state == .recording, compact: true)
                         }
                         VStack(spacing: 12) {
                             transport(compact: true)
@@ -172,7 +172,7 @@ struct MumlaHomeView: View {
                 } else {
                     VStack(spacing: compact ? 12 : 18) {
                         display(compact: compact)
-                        MumlaInputMeter(level: session.samples.last ?? 0, active: session.state == .recording, compact: compact)
+                        MumlaInputMeter(level: session.samples.last ?? 0, samples: session.samples, active: session.state == .recording, compact: compact)
                         Spacer(minLength: 0)
                         transport(compact: compact)
                         latestTranscript
@@ -249,8 +249,8 @@ struct MumlaHomeView: View {
             }.padding(16).mumlaRecess(radius: 10)
             if filteredHistory.isEmpty && query.isEmpty {
                 MumlaEmptyState(mText("Inga dikteringar än", "No dictations yet"), symbol: "text.alignleft",
-                                detail: mText("Spela in i Diktera eller använd Mumla-tangentbordet. Allt du dikterar sparas här, bara på den här iPhonen.",
-                                              "Record in Dictate or use the Mumla keyboard. Everything you dictate is saved here, only on this iPhone."),
+                                detail: mText("Spela in i Diktera eller använd Mumla-tangentbordet. De \(DictationHistoryStore.defaultLimit) senaste dikteringarna sparas här, bara på den här iPhonen.",
+                                              "Record in Dictate or use the Mumla keyboard. Your latest \(DictationHistoryStore.defaultLimit) dictations are saved here, only on this iPhone."),
                                 actionTitle: mText("Diktera", "Dictate"), actionSymbol: "waveform") { tab = .dictate }
             } else if filteredHistory.isEmpty {
                 MumlaEmptyState(mText("Inga träffar för ”\(query)”", "No results for “\(query)”"), symbol: "magnifyingglass",
@@ -267,17 +267,18 @@ struct MumlaHomeView: View {
                 sectionHeading(mText("Dina ord", "Your words"), count: session.dictionary.count)
                 Spacer()
                 // The empty state carries the Add word key, so the list has one entry point at a time.
-                if !session.dictionary.isEmpty {
+                if !session.dictionary.isEmpty || session.removedWord != nil {
                     MumlaIconButton("plus", label: mText("Lägg till ord", "Add word")) { showAddWord = true }
                 }
             }
-            if session.dictionary.isEmpty {
+            if session.dictionary.isEmpty && session.removedWord == nil {
                 MumlaEmptyState(mText("Lär Mumla dina ord", "Teach Mumla your words"), symbol: "text.book.closed",
                                 detail: mText("Lägg till namn och fackord som Mumla hör fel. Till exempel ”kuber netes” → ”Kubernetes”.",
                                               "Add names and terms that Mumla mishears. For example “kuber netes” → “Kubernetes”."),
                                 actionTitle: mText("Lägg till ord", "Add word")) { showAddWord = true }
             }
             ForEach(session.dictionary) { entry in
+                if let removed = session.removedWord, removed.nextID == entry.id { undoRow(removed) }
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 5) {
                         Text(entry.replacement).mumlaFont(.headline)
@@ -286,13 +287,21 @@ struct MumlaHomeView: View {
                     Spacer()
                     Button(role: .destructive) { session.deleteWord(entry) } label: {
                         Image(systemName: "trash").mumlaFont(size: 18).frame(width: 44, height: 44)
+                            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                     }
                         .buttonStyle(MumlaKeyStyle())
                         .accessibilityLabel(mText("Ta bort", "Delete") + " " + entry.replacement)
                 }.padding(.vertical, 8)
                 Divider()
             }
-        }
+            if let removed = session.removedWord, removed.nextID == nil { undoRow(removed) }
+        }.onDisappear { session.clearRemovedWord() }
+    }
+
+    @ViewBuilder private func undoRow(_ removed: RemovedDictionaryEntry) -> some View {
+        MumlaUndoRow(mText("”\(removed.entry.replacement)” togs bort", "“\(removed.entry.replacement)” deleted")) { session.undoDeleteWord() }
+            .padding(.vertical, 8)
+        Divider()
     }
 
     private var tabBar: some View {
@@ -308,7 +317,10 @@ struct MumlaHomeView: View {
                     }
                     .frame(maxWidth: .infinity)
                     .contentShape(Rectangle())
+                    // Four fixed keys: as in the system tab bar, large text shows on touch and hold instead.
+                    .dynamicTypeSize(...DynamicTypeSize.xLarge)
                 }
+                .accessibilityShowsLargeContentViewer { Label(item.title, systemImage: item.symbol) }
                 .buttonStyle(MumlaStereoKeyStyle(isLatched: (pressedTab ?? tab) == item, height: verticalSizeClass == .compact ? 48 : 72) { pressed in
                     if pressed {
                         MumlaFeedback.press()
@@ -330,7 +342,7 @@ struct MumlaHomeView: View {
 
     private func sectionHeading(_ title: String, count: Int) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            if palette.skin == .classic { Text(title).mumlaFont(size: 32, weight: .semibold) }
+            if palette.skin == .classic { Text(title).mumlaFont(size: 32, weight: .semibold).lineLimit(1).minimumScaleFactor(0.5) }
             Text("\(count) " + mText("sparade", "saved")).mumlaFont(.subheadline).foregroundStyle(palette.secondary)
         }
     }

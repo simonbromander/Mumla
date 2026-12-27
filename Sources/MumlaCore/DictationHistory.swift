@@ -56,7 +56,10 @@ public final class DictationHistoryStore: @unchecked Sendable {
     private let limit: Int
     private let lock = NSLock()
 
-    public init(directory: URL, limit: Int = 100) {
+    /// How many dictations are kept. Older ones are removed when a new one is saved.
+    public static let defaultLimit = 100
+
+    public init(directory: URL, limit: Int = DictationHistoryStore.defaultLimit) {
         self.fileURL = directory.appendingPathComponent("history.json")
         self.limit = limit
     }
@@ -211,6 +214,20 @@ public final class DictationHistoryStore: @unchecked Sendable {
     }
 }
 
+/// A deleted entry and its place in the list, so the delete can be undone.
+public struct RemovedDictionaryEntry: Equatable, Sendable {
+    public let entry: DictionaryEntry
+    /// The entry that followed it. Nil when it was the last one.
+    public let nextID: UUID?
+
+    public init(_ entry: DictionaryEntry, in entries: [DictionaryEntry]) {
+        self.entry = entry
+        nextID = entries.firstIndex { $0.id == entry.id }.flatMap { index in
+            entries.indices.contains(index + 1) ? entries[index + 1].id : nil
+        }
+    }
+}
+
 public final class DictionaryStore: @unchecked Sendable {
     private let fileURL: URL
     private let lock = NSLock()
@@ -262,6 +279,21 @@ public final class DictionaryStore: @unchecked Sendable {
         try lock.withLock {
             var entries = try loadWithoutLock()
             entries.removeAll { $0.id == id }
+            try saveWithoutLock(entries)
+            return entries
+        }
+    }
+
+    /// Undoes a delete. A newer entry for the same words wins over the deleted one.
+    @discardableResult
+    public func restore(_ removed: RemovedDictionaryEntry) throws -> [DictionaryEntry] {
+        try lock.withLock {
+            var entries = try loadWithoutLock()
+            guard !entries.contains(where: {
+                $0.id == removed.entry.id || $0.original.caseInsensitiveCompare(removed.entry.original) == .orderedSame
+            }) else { return entries }
+            let index = entries.firstIndex { $0.id == removed.nextID } ?? entries.endIndex
+            entries.insert(removed.entry, at: index)
             try saveWithoutLock(entries)
             return entries
         }

@@ -75,6 +75,7 @@ extension AppCoordinator {
 struct DictationSetupCard: View {
     @MumlaTheme private var palette
     @ObservedObject var coordinator: AppCoordinator
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Changes when the app becomes active, so permissions granted in System Settings show at once.
     let refresh: Int
 
@@ -94,7 +95,6 @@ struct DictationSetupCard: View {
         }
         .padding(.horizontal, 18).padding(.vertical, 14)
         .mumlaSurface(radius: 14)
-        .id(refresh)
     }
 
     @ViewBuilder private func row(_ step: DictationSetupStep) -> some View {
@@ -103,6 +103,8 @@ struct DictationSetupCard: View {
             Image(systemName: isDone ? "checkmark.circle.fill" : step.symbol)
                 .mumlaFont(size: 15).frame(width: 22)
                 .foregroundStyle(isDone ? palette.accent : palette.secondary)
+                .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
+                .animation(.easeOut(duration: 0.2), value: isDone)
             VStack(alignment: .leading, spacing: 2) {
                 Text(step.title).mumlaFont(size: 13, weight: .medium)
                 if !isDone {

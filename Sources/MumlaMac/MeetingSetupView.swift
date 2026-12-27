@@ -11,7 +11,7 @@ struct MeetingSetupView: View {
     @State private var microphoneOpen = false
     @State private var optionsOpen = false
     @State private var appsOpen = false
-    @State private var copied = false
+    @State private var copiedMark: UUID?
 
     private var microphoneName: String {
         guard let pinned = app.settings.pinnedInputDevice,
@@ -134,11 +134,13 @@ struct MeetingSetupView: View {
         Button {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(mText("Jag vill transkribera vårt möte lokalt med Mumla. Är alla okej med det?", "I'd like to transcribe our meeting locally with Mumla. Is everyone comfortable with that?"), forType: .string)
-            copied = true
+            copiedMark = UUID()
         } label: {
-            Label(copied ? mText("Kopierat", "Copied") : mText("Kopiera samtyckesfråga", "Copy consent message"), systemImage: copied ? "checkmark" : "doc.on.doc")
+            Label { Text(copiedMark != nil ? mText("Kopierat", "Copied") : mText("Kopiera samtyckesfråga", "Copy consent message")) }
+                icon: { MumlaCopySymbol(copied: copiedMark != nil) }
                 .mumlaFont(size: 12).padding(.horizontal, 12).frame(minHeight: 44)
         }.buttonStyle(MumlaKeyStyle(radius: 8)).accessibilityIdentifier("meeting.consent")
+            .mumlaClearsCopied($copiedMark)
     }
 
     private var startButton: some View {
@@ -204,7 +206,7 @@ struct MeetingPreferencesView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            MumlaPanelHeader(mText("Mötesinställningar", "Meeting preferences"), closeLabel: mText("Stäng", "Close"), closeIdentifier: "meeting.preferences.close") { dismiss() }
+            MumlaPanelHeader(mText("Mötesinställningar", "Meeting preferences"), closeLabel: mText("Stäng", "Close"), closeIdentifier: "meeting.preferences.close", escapeCloses: false) { dismiss() }
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     MeetingDetectionSettingsView(app: app, detection: app.meetingDetection)

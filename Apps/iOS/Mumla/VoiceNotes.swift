@@ -74,7 +74,7 @@ struct VoiceNotesSection: View {
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 6) {
                 Text(mText("Röstanteckningar", "Voice Notes"))
-                    .mumlaFont(size: 30, weight: .semibold)
+                    .mumlaFont(size: 30, weight: .semibold).lineLimit(1).minimumScaleFactor(0.5)
                     .accessibilityAddTraits(.isHeader)
                 Label(mText("Från din Apple Watch", "From your Apple Watch"), systemImage: "applewatch")
                     .font(.subheadline).foregroundStyle(palette.secondary)
@@ -133,7 +133,7 @@ private struct VoiceNoteSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @State private var confirmDelete = false
-    @State private var copied = false
+    @State private var copiedMark: UUID?
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -158,9 +158,11 @@ private struct VoiceNoteSheet: View {
                     HStack {
                         Button {
                             UIPasteboard.general.string = note.transcript
-                            copied = true
+                            copiedMark = UUID()
+                            MumlaFeedback.success()
                         } label: {
-                            Label(copied ? mText("Kopierat", "Copied") : mText("Kopiera", "Copy"), systemImage: "doc.on.doc")
+                            Label { Text(copiedMark != nil ? mText("Kopierat", "Copied") : mText("Kopiera", "Copy")) }
+                                icon: { MumlaCopySymbol(copied: copiedMark != nil) }
                                 .frame(maxWidth: .infinity, minHeight: 44)
                         }
                             .accessibilityIdentifier("voiceNotes.copy")
@@ -189,6 +191,7 @@ private struct VoiceNoteSheet: View {
                     }
                 }
         }.tint(palette.accent).mumlaAppearance().onDisappear { player.stop() }
+            .mumlaClearsCopied($copiedMark)
             .onChange(of: scenePhase) { _, phase in if phase == .background { player.stop() } }
             .onChange(of: playbackAllowed) { _, allowed in if !allowed { player.stop() } }
             .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { _ in player.stop() }
