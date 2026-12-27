@@ -1,7 +1,9 @@
+require "base64"
 require "digest"
 require "fileutils"
 require "json"
 require "open3"
+require "openssl"
 require "optparse"
 require "rexml/document"
 require "tmpdir"
@@ -50,9 +52,26 @@ module MumlaMacUpdates
     end
   end
 
-  def self.prepare(zip:, output:, sparkle_bin:, notes:, previous_feed: nil)
+  # Sparkle's exported key is a base64 32-byte seed, or 96 bytes ending with the public key.
+  def self.public_key(path)
+    secret = Base64.strict_decode64(File.read(path).strip)
+    return Base64.strict_encode64(secret[64, 32]) if secret.bytesize == 96
+    raise Error, "Unexpected update key format" unless secret.bytesize == 32
+    pkcs8 = ["302e020100300506032b657004220420"].pack("H*") + secret
+    Base64.strict_encode64(OpenSSL::PKey.read(pkcs8).public_to_der[-32, 32])
+  rescue ArgumentError
+    raise Error, "The update key is not valid base64"
+  end
+
+  # Use a key file on a temporary build machine; otherwise use the local Keychain.
+  def self.key_arguments(ed_key_file)
+    ed_key_file ? ["--ed-key-file", File.expand_path(ed_key_file)] : ["--account", ACCOUNT]
+  end
+
+  def self.prepare(zip:, output:, sparkle_bin:, notes:, previous_feed: nil, ed_key_file: nil)
     raise Error, "Output must be empty" if File.exist?(output) && !Dir.empty?(output)
-    key = run!(File.join(sparkle_bin, "generate_keys"), "--account", ACCOUNT, "-p").strip
+    signing = key_arguments(ed_key_file)
+    key = ed_key_file ? public_key(ed_key_file) : run!(File.join(sparkle_bin, "generate_keys"), "--account", ACCOUNT, "-p").strip
     info = nil
     Dir.mktmpdir("MumlaUpdateVerify-") do |directory|
       run!("ditto", "-x", "-k", File.expand_path(zip), directory)
@@ -70,7 +89,7 @@ module MumlaMacUpdates
       raise Error, "Sparkle not embedded" unless File.directory?(File.join(app, "Contents/Frameworks/Sparkle.framework"))
     end
     if previous_feed
-      run!(File.join(sparkle_bin, "sign_update"), "--account", ACCOUNT, "--verify", File.expand_path(previous_feed))
+      run!(File.join(sparkle_bin, "sign_update"), *signing, "--verify", File.expand_path(previous_feed))
       latest = feed_items(previous_feed).map { |item| item.fetch(:build) }.max || 0
       raise Error, "Build must increase beyond #{latest}" unless Integer(info.fetch("CFBundleVersion")) > latest
     end
@@ -84,21 +103,22 @@ module MumlaMacUpdates
     FileUtils.cp(notes, File.join(output, "#{name}.md"))
     feed = File.join(output, "appcast.xml")
     FileUtils.cp(previous_feed, feed) if previous_feed
-    run!(File.join(sparkle_bin, "generate_appcast"), "--account", ACCOUNT,
+    run!(File.join(sparkle_bin, "generate_appcast"), *signing,
          "--download-url-prefix", "#{REPO_URL}/releases/download/#{tag}/",
          "--embed-release-notes", "--full-release-notes-url", "#{REPO_URL}/releases/tag/#{tag}",
          "--link", REPO_URL, "--maximum-deltas", "0", "--channel", "beta", "--versions", build, output)
-    run!(File.join(sparkle_bin, "sign_update"), "--account", ACCOUNT, "--verify", feed)
+    run!(File.join(sparkle_bin, "sign_update"), *signing, "--verify", feed)
     item = feed_items(feed).find { |entry| entry.fetch(:build) == Integer(build) }
     raise Error, "Generated feed does not match ZIP" unless item && item.fetch(:length) == File.size(archive)
-    run!(File.join(sparkle_bin, "sign_update"), "--account", ACCOUNT, "--verify", archive, item.fetch(:signature))
+    run!(File.join(sparkle_bin, "sign_update"), *signing, "--verify", archive, item.fetch(:signature))
     digest = Digest::SHA256.file(archive).hexdigest
     File.write("#{archive}.sha256", "#{digest}  #{File.basename(archive)}\n")
     { tag: tag, build: build, version: version, zip: archive, checksum: "#{archive}.sha256", feed: feed, sha256: digest }
   end
 
-  def self.verify_public(feed:, sparkle_bin:)
-    run!(File.join(sparkle_bin, "sign_update"), "--account", ACCOUNT, "--verify", File.expand_path(feed))
+  def self.verify_public(feed:, sparkle_bin:, ed_key_file: nil)
+    signing = key_arguments(ed_key_file)
+    run!(File.join(sparkle_bin, "sign_update"), *signing, "--verify", File.expand_path(feed))
     items = feed_items(feed)
     raise Error, "Empty feed" if items.empty?
     Dir.mktmpdir("MumlaPublicUpdates-") do |directory|
@@ -106,7 +126,7 @@ module MumlaMacUpdates
         archive = File.join(directory, "#{item.fetch(:build)}.zip")
         run!("curl", "--fail", "--silent", "--show-error", "--location", "--proto", "=https", "--proto-redir", "=https", "--output", archive, item.fetch(:url))
         raise Error, "Public ZIP size differs" unless File.size(archive) == item.fetch(:length)
-        run!(File.join(sparkle_bin, "sign_update"), "--account", ACCOUNT, "--verify", archive, item.fetch(:signature))
+        run!(File.join(sparkle_bin, "sign_update"), *signing, "--verify", archive, item.fetch(:signature))
       end
     end
     { verified_public_builds: items.map { |item| item.fetch(:build) } }
@@ -117,7 +137,7 @@ if $PROGRAM_NAME == __FILE__
   action = ARGV.shift
   options = {}
   OptionParser.new do |parser|
-    %w[zip output sparkle-bin notes previous-feed feed].each do |key|
+    %w[zip output sparkle-bin notes previous-feed feed ed-key-file].each do |key|
       parser.on("--#{key} VALUE") { |value| options[key.tr("-", "_").to_sym] = value }
     end
   end.parse!

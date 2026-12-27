@@ -49,4 +49,24 @@ class MacUpdatesTest < Minitest::Test
       end
     end
   end
+
+  def test_public_key_is_derived_from_exported_key_files
+    Dir.mktmpdir do |directory|
+      path = File.join(directory, "key")
+      File.write(path, Base64.strict_encode64("s" * 64 + "p" * 32))
+      assert_equal Base64.strict_encode64("p" * 32), MumlaMacUpdates.public_key(path)
+      File.write(path, "not a key")
+      assert_raises(MumlaMacUpdates::Error) { MumlaMacUpdates.public_key(path) }
+      skip "This Ruby cannot derive Ed25519 keys" unless OpenSSL::PKey::PKey.method_defined?(:public_to_der)
+      # RFC 8032, section 7.1, test 1.
+      File.write(path, Base64.strict_encode64(["9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60"].pack("H*")) + "\n")
+      expected = ["d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"].pack("H*")
+      assert_equal Base64.strict_encode64(expected), MumlaMacUpdates.public_key(path)
+    end
+  end
+
+  def test_key_file_replaces_the_keychain_account
+    assert_equal ["--account", "com.mumla.app"], MumlaMacUpdates.key_arguments(nil)
+    assert_equal ["--ed-key-file", "/tmp/key"], MumlaMacUpdates.key_arguments("/tmp/key")
+  end
 end
