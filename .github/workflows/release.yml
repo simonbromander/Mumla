@@ -1,0 +1,257 @@
+name: Release
+
+# Manual only. See docs/github-release.md.
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: What to run
+        type: choice
+        required: true
+        options: [mac-build, mac-publish, ios-testflight]
+      build_number:
+        description: Build number, for example 57 for Mac or 41 for iOS
+        type: string
+        required: true
+      mac_build_run_id:
+        description: Only for mac-publish. The run ID of the mac-build you checked by hand
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.action }}
+  cancel-in-progress: false
+
+env:
+  VERSION: "1.0.1"
+  BUILD_NUMBER: ${{ inputs.build_number }}
+  LC_ALL: en_US.UTF-8
+  LANG: en_US.UTF-8
+  FASTLANE_SKIP_UPDATE_CHECK: "1"
+  FASTLANE_OPT_OUT_USAGE: "1"
+
+jobs:
+  gate:
+    name: Check source and inputs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      source_sha: ${{ steps.source.outputs.sha }}
+    steps:
+      - name: Resolve and verify the source commit
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTION: ${{ inputs.action }}
+          BUILD_RUN: ${{ inputs.mac_build_run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == refs/heads/main ]] || { echo "::error::Run releases from main."; exit 1; }
+          [[ "$BUILD_NUMBER" =~ ^[1-9][0-9]*$ ]] || { echo "::error::The build number must be a positive integer."; exit 1; }
+          sha="$GITHUB_SHA"
+          if [[ "$ACTION" == mac-publish ]]; then
+            [[ "$BUILD_RUN" =~ ^[1-9][0-9]*$ ]] || { echo "::error::mac-publish needs the run ID of a mac-build."; exit 1; }
+            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN")
+            jq -e '.path == ".github/workflows/release.yml" and .event == "workflow_dispatch"
+                   and .head_branch == "main" and .conclusion == "success"' <<<"$run" >/dev/null ||
+              { echo "::error::That run is not a successful Release run from main."; exit 1; }
+            sha=$(jq -r .head_sha <<<"$run")
+          fi
+          passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$sha&status=success" --jq .total_count)
+          [[ "$passed" -gt 0 ]] || { echo "::error::Contributor CI has not passed on $sha."; exit 1; }
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+  mac-build:
+    name: Build, sign and notarize the Mac app
+    if: inputs.action == 'mac-build'
+    needs: gate
+    runs-on: xcode-27
+    environment: release
+    timeout-minutes: 120
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.gate.outputs.source_sha }}
+          persist-credentials: false
+      - name: Require release notes
+        run: test -f "docs/releases/macos-direct-$VERSION-$BUILD_NUMBER.md"
+      - name: Prepare tools
+        run: bash scripts/ci_release.sh tools
+      - name: Load signing material
+        env:
+          CERTIFICATES_P12: ${{ secrets.APPLE_CERTIFICATES_P12 }}
+          CERTIFICATES_PASSWORD: ${{ secrets.APPLE_CERTIFICATES_PASSWORD }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: bash scripts/ci_release.sh signing
+      - name: Build and sign
+        run: fastlane ios mac_direct_build build:"$BUILD_NUMBER"
+      - name: Notarize and staple
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: fastlane ios mac_direct_notarize
+      # Artifacts of a public repository are public, so crash symbols are encrypted.
+      - name: Collect the app and encrypted crash symbols
+        env:
+          CERTIFICATES_PASSWORD: ${{ secrets.APPLE_CERTIFICATES_PASSWORD }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/symbols"
+          openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -pass env:CERTIFICATES_PASSWORD \
+            -in .build/DirectMac/Mumla.app.dSYM.zip \
+            -out "$RUNNER_TEMP/symbols/Mumla-$VERSION-$BUILD_NUMBER.dSYM.zip.enc"
+          zip=".build/DirectMac/Mumla-$VERSION-$BUILD_NUMBER.zip"
+          {
+            echo "## Mac $VERSION ($BUILD_NUMBER) is notarized but not published"
+            echo "- Source: \`$(git rev-parse HEAD)\`"
+            echo "- SHA-256: \`$(shasum -a 256 "$zip" | cut -d' ' -f1)\`"
+            echo "- Notarization: \`$(jq -r .id .build/DirectMac/notarization.json)\`"
+            echo "- Download the \`mac-app\` artifact and check it by hand. Then run **mac-publish** with run ID \`$GITHUB_RUN_ID\`."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mac-app
+          path: .build/DirectMac/Mumla-${{ env.VERSION }}-${{ inputs.build_number }}.zip
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mac-symbols-encrypted
+          path: ${{ runner.temp }}/symbols
+          if-no-files-found: error
+          retention-days: 90
+      - name: Remove signing material
+        if: always()
+        run: bash scripts/ci_release.sh cleanup
+
+  mac-publish:
+    name: Publish the checked Mac app and update feed
+    if: inputs.action == 'mac-publish'
+    needs: gate
+    runs-on: xcode-27
+    environment: release
+    timeout-minutes: 45
+    permissions:
+      contents: write
+      actions: read
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      SOURCE_SHA: ${{ needs.gate.outputs.source_sha }}
+      RELEASES_REPO: simonbromander/Mumla-Releases
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.gate.outputs.source_sha }}
+          persist-credentials: false
+      - name: Prepare tools
+        run: bash scripts/ci_release.sh tools
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mac-app
+          path: .build/Checked
+          run-id: ${{ inputs.mac_build_run_id }}
+          github-token: ${{ github.token }}
+      - name: Load the update key
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: bash scripts/ci_release.sh update-key
+      - name: Verify the app and sign the update feed
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p .build/PreviousFeed
+          gh api -H 'Accept: application/vnd.github.raw' \
+            "repos/$RELEASES_REPO/contents/appcast.xml" > .build/PreviousFeed/appcast.xml
+          gh api "repos/$RELEASES_REPO/contents/appcast.xml" --jq .sha > .build/PreviousFeed/sha
+          ruby fastlane/mac_updates.rb prepare \
+            --zip ".build/Checked/Mumla-$VERSION-$BUILD_NUMBER.zip" --output .build/UpdateFeed \
+            --sparkle-bin "$SPARKLE_BIN" --ed-key-file "$SPARKLE_KEY_FILE" \
+            --notes "docs/releases/macos-direct-$VERSION-$BUILD_NUMBER.md" \
+            --previous-feed .build/PreviousFeed/appcast.xml
+      - name: Publish the public download
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: bash scripts/ci_release.sh publish "$RELEASES_REPO" main
+      - name: Verify every public download
+        run: |
+          ruby fastlane/mac_updates.rb verify-public --feed .build/UpdateFeed/appcast.xml \
+            --sparkle-bin "$SPARKLE_BIN" --ed-key-file "$SPARKLE_KEY_FILE"
+      - name: Publish the source release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci_release.sh publish "$GITHUB_REPOSITORY" "$SOURCE_SHA"
+      # Last step on purpose: this is what offers the update to installed apps.
+      - name: Publish and verify the live update feed
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: bash scripts/ci_release.sh feed
+      - name: Remove signing material
+        if: always()
+        run: bash scripts/ci_release.sh cleanup
+
+  ios-testflight:
+    name: Build and upload iOS to internal TestFlight
+    if: inputs.action == 'ios-testflight'
+    needs: gate
+    runs-on: xcode-27
+    environment: release
+    timeout-minutes: 150
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.gate.outputs.source_sha }}
+          persist-credentials: false
+      - name: Require testing notes
+        run: |
+          jq -e --arg v "$VERSION" --arg b "$BUILD_NUMBER" \
+            '.version == $v and .build == $b and .platform == "IOS"' \
+            "fastlane/testflight/ios-$VERSION-$BUILD_NUMBER.json"
+      - name: Prepare tools
+        run: bash scripts/ci_release.sh tools
+      - name: Load signing material
+        env:
+          CERTIFICATES_P12: ${{ secrets.APPLE_CERTIFICATES_P12 }}
+          CERTIFICATES_PASSWORD: ${{ secrets.APPLE_CERTIFICATES_PASSWORD }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: bash scripts/ci_release.sh signing
+      - name: Build and sign
+        run: fastlane ios build
+      - name: Verify the build number and signature before upload
+        run: |
+          set -euo pipefail
+          app=.build/Mumla-fastlane.xcarchive/Products/Applications/Mumla.app
+          codesign --verify --deep --strict --verbose=2 "$app"
+          actual=$(plutil -extract CFBundleVersion raw "$app/Info.plist")
+          [[ "$actual" == "$BUILD_NUMBER" ]] ||
+            { echo "::error::The next free build is $actual, not $BUILD_NUMBER. Nothing was uploaded. Rename and update the testing notes."; exit 1; }
+      - name: Upload to TestFlight
+        run: fastlane ios upload
+      - name: Publish testing notes
+        run: fastlane ios beta_notes file:"fastlane/testflight/ios-$VERSION-$BUILD_NUMBER.json"
+      - name: Record status
+        run: |
+          set -euo pipefail
+          fastlane ios beta_status
+          {
+            echo "## iOS $VERSION ($BUILD_NUMBER) is on TestFlight"
+            echo "- Source: \`$(git rev-parse HEAD)\`"
+            echo "- IPA SHA-256: \`$(shasum -a 256 .build/TestFlight/Mumla.ipa | cut -d' ' -f1)\`"
+            jq -r --arg b "$BUILD_NUMBER" '.builds[] | select(.platform == "IOS" and .build == $b)
+              | "- Build `\(.id)`: \(.processing) / \(.internal)"' .build/testflight-status.json
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Remove signing material
+        if: always()
+        run: bash scripts/ci_release.sh cleanup
