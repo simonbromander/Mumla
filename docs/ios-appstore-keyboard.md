@@ -1,5 +1,9 @@
 # iOS keyboard adaptation for App Store review
 
+Included in internal iOS TestFlight `1.0.1 (41)`; see the
+[release receipt](testflight.md#verified-ios-testflight-41-2026-12-30).
+Physical-iPhone acceptance remains pending.
+
 ## Scope
 
 Keep the Rams recorder as the default keyboard surface when Full Access is on.

@@ -9,14 +9,55 @@ Mumla iOS and macOS use the preserved App Store bundle identity:
   replacing this legacy companion identifier, even when earlier rebuilt iOS
   packages omitted the Watch app.
 
-## Keyboard adaptation after build 40
+## Keyboard adaptation in build 41
 
 Current source removes the keyboard's responder-chain app launcher from all
 builds, retains the recorder as the default with Full Access, and provides local
 ABC typing automatically without Full Access. Session start is in Mumla, its
 widget or shortcut. See [the adaptation plan](ios-appstore-keyboard.md) for
-verification and remaining physical-device acceptance. No new build was uploaded
-as part of this adaptation. Dated build receipts below describe older binaries.
+verification and remaining physical-device acceptance. These changes are now
+included in internal TestFlight build 41, recorded below.
+
+## Verified iOS TestFlight 41: 2026-12-30
+
+- App source `2095012703de7d83fda3934471deb7f936152864`, pushed on
+  `codex/classic-style-and-coffee-tips`. The keyboard shows session instructions
+  instead of opening Mumla, keeps the recorder as its default with Full Access,
+  and offers local ABC typing automatically without Full Access. Landscape result
+  previews retain the bottom controls. Classic/Rams is the single design style;
+  System/Light/Dark and existing data remain. Optional coffee support is prepared,
+  with unavailable products handled normally until App Store Connect setup.
+- [Exact-source CI](https://github.com/simonbromander/Mumla/actions/runs/52728819869)
+  passed its full-history secret scan, Swift tests, release-helper tests and native
+  builds. Local checks passed 486 package tests (11 optional skips), 40 hosted iOS
+  tests (one opt-in StoreKit skip), 35 release-helper tests and focused iPhone/iPad
+  keyboard and setup UI tests. Device background audio, handoff and haptics still
+  need physical-iPhone acceptance; no real recording or purchase was made here.
+- Archive and exported IPA passed four-bundle signature, certificate/profile,
+  version, device architecture and matching archive dSYM checks. The app,
+  keyboard, widgets and preserved Watch companion are `1.0.1 (41)`, with
+  debugging disabled. App/keyboard/widgets retain `group.com.mumla.app`; exported
+  phone iCloud environment is Production. Model attribution is bundled. The
+  keyboard's removed launcher and purchase client, the keyboard-host/session and
+  coffee-tip fixture flags, and test StoreKit resources are absent from the
+  audited Release payload.
+- Apple accepted the upload at `2026-12-30T10:35:10Z`; processing completed at
+  `2026-12-30T10:49:01Z`. Build `76fc2be9-0345-41b2-a3d3-712fe699b3a9`
+  was independently verified VALID / IN_BETA_TESTING at
+  `2026-12-30T10:49:36Z`. Existing internal Test and Friends groups both include
+  it. No testers/groups were added, and no external review or public App Store
+  submission was made. Swedish/English notes from
+  `fastlane/testflight/ios-1.0.1-41.json` were saved and read back at
+  `2026-12-30T10:49:32Z`.
+- Apple returned nonblocking SDK warning 90725: uploads from April 2027 require
+  iOS 27 SDK/Xcode 27 or later. This build uses iOS 26.5 SDK and was accepted.
+  The first archive attempt stopped before upload on Fastlane's short build-settings
+  timeout; the retry used a 60-second base timeout. Signing changes generated
+  locally by Fastlane were restored, with no profile or credential committed.
+- IPA SHA-256:
+  `27be732c9ac2e66800d1ee6131730d47adede0f19f9ecddc0e4c6e88c7f454ae`.
+  Artifacts and reports are preserved under `.build/ReleaseAuditIOS41-20261230/`;
+  logs use `.build/ios41-*`. The previous local release artifacts were retained.
 
 ## Verified iOS Release 40: 2026-12-09
 
