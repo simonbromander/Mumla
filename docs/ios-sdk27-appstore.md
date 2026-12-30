@@ -23,9 +23,10 @@ that as a signing-environment blocker and preserve the verified unsigned result.
 
 ## App Store readiness
 
-- The current App Store version 1.0.1 is still tied to build 22 and describes
-  KB-Whisper/OpenAI Whisper. Prepare accurate Swedish/English metadata and
-  screenshots for the rebuilt iOS app, including the keyboard session flow.
+- The initial pending App Store version 1.0.1 selected build 22 and described
+  KB-Whisper/OpenAI Whisper. It has now been replaced with build 42 and accurate
+  Swedish/English metadata and screenshots for the rebuilt iOS app, including
+  the keyboard session flow.
 - No coffee-tip products are configured. Keep the optional support entry hidden
   for all normal builds until the StoreKit products and purchase acceptance are
   ready. Retain the implementation and DEBUG-only fixtures; no review-only or
@@ -99,3 +100,15 @@ screenshots only after the new candidate is processed. Read back the selected
 build, all locale text, screenshot processing and manual release setting. A
 browser sign-in may still be needed for Apple's privacy/compliance forms; an
 API upload alone does not establish that the version is ready for review.
+
+## Submission result — 2026-12-30
+
+The owner confirmed physical-iPhone acceptance of build 42 and authorized
+submission. The authenticated browser showed the existing published
+**Data Not Collected** privacy declaration; required new age-rating questions
+were completed and the calculated rating remains **4+**. Apple accepted the
+single-item iOS submission at 13:13:46 UTC. Browser and API readback confirmed
+**1.0.1 (42)** is **WAITING_FOR_REVIEW**, with **MANUAL** public release.
+The hosted SDK 27 Simulator test gap above remains recorded, not marked passed.
+See the [build 42 release receipt](releases/ios-testflight-1.0.1-42.md) for
+the submission link, evidence and public-availability limits.

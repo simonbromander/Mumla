@@ -1,4 +1,4 @@
-# iOS 1.0.1 (42) — SDK 27 candidate upload
+# iOS 1.0.1 (42) — App Review submission
 
 ## Status
 
@@ -8,11 +8,20 @@ Build 42 is `VALID` and `IN_BETA_TESTING` for the existing internal audience.
 Swedish and English testing notes were published and read back successfully.
 No external beta submission or new tester access was added.
 
-The old approved build 22 was removed from the pending version. The App Store
-version now selects build 42 in `PREPARE_FOR_SUBMISSION`, with `MANUAL` public
-release. Current Swedish/English listing text, subtitles, privacy/support links,
-review instructions and all 22 new screenshots were applied and read back.
-Build 42 has not been submitted to App Review or publicly released.
+The owner reported that build 42 works on iPhone and explicitly requested
+App Store submission. Apple accepted the submission on 2026-12-30 at
+13:13:46 UTC. Both the version and its single review item are
+`WAITING_FOR_REVIEW`, independently verified through the browser and public API.
+
+- [App Review submission](https://appstoreconnect.apple.com/apps/6759602919/distribution/reviewsubmissions/details/a6c3c4f7-7389-4756-8a60-b6e34ac91f29).
+- Submission ID: `a6c3c4f7-7389-4756-8a60-b6e34ac91f29`.
+- Selected version/build: **1.0.1 (42)**; public release remains **MANUAL**.
+- The old approved build 22 was removed from the pending version before build
+  42 was selected. No old binary was released.
+
+Current Swedish/English listing text, subtitles, privacy/support links, review
+instructions and all 22 new screenshots were applied and read back. Build 42
+is awaiting Apple's decision and has not been publicly released.
 
 ## Build and verification
 
@@ -40,7 +49,7 @@ IPA SHA-256:
 Unsigned archive SHA-256:
 `7855bc0d3664790293265fe8fb4d389df1300cf4d633c7fe58d4752fa137fff6`
 
-## Runtime acceptance still outstanding
+## Runtime acceptance and test limits
 
 The [full SDK 27 CI run](https://github.com/simonbromander/Mumla/actions/runs/52739220238)
 passed package/release-helper tests and iOS, Mac and Watch build checks, then
@@ -55,11 +64,12 @@ image is affected; package and native build checks remain mandatory.
 Focused store-surface/support-visibility UI checks passed on local iPhone and
 iPad Simulators running iOS 26.5. Real screenshots in Swedish/English, light/dark
 appearance and the preserved Watch UI were captured without recording or buying
-anything. Physical-phone microphone/session continuity with build 42 remains
-unverified. Keep App Review on hold until the outstanding SDK 27 runtime
-acceptance has actual evidence.
+anything. On 2026-12-30 the owner confirmed that build 42 works on iPhone and
+authorized App Review submission. This is owner-reported physical-device
+acceptance, not an instrumented microphone/background-continuity test by the
+agent. It does not change the incomplete hosted SDK 27 Simulator test result.
 
-## Prepared store materials and continuation
+## Store materials and final checks
 
 - Localized listing/review text: `fastlane/appstore/ios-1.0.1.json`. It accurately
   describes Swedish iOS dictation, explicit app-started keyboard sessions,
@@ -74,8 +84,21 @@ acceptance has actual evidence.
 
 TestFlight availability, the existing internal audience, testing notes, selected
 build 42, listing, subtitles, review notes and all screenshot processing/order
-were verified. Browser sign-in is still needed to inspect Apple's
-privacy/compliance forms; the public API did not expose the privacy questionnaire.
-SDK 27 physical-phone/runtime acceptance is also outstanding before App Review.
-No prices, agreements, bank details, tester access or public availability were
-changed. Do not upload build 42 again; continue with the already processed build.
+were verified. In the authenticated browser, App Privacy already showed the
+published **Data Not Collected** declaration and the correct privacy-policy URL;
+no privacy-label change was needed. Apple's required new age-rating questions
+were completed with no social media, age-restricted social media, shared
+location or dating features. Existing other answers were retained; the calculated
+rating remains **4+**, with no Kids category or age override.
+
+The browser confirmed **1 Item Submitted** and then **Waiting for Review** for
+1.0.1 (42). API readback at 13:14:50 UTC confirmed the matching submission,
+one item, selected build 42 and `MANUAL` release mode. Private evidence is saved
+as `appstore-review-submission.json` in the build 42 audit directory.
+
+App Store Connect also reports that the app is currently removed from sale.
+Restoring public availability is a separate step after approval; it was not
+changed by this submission. China-mainland compliance notices remain visible;
+no regional availability or regulatory declarations were changed.
+No prices, agreements, bank details or tester access were changed. Do not upload
+build 42 again or submit a duplicate review request.
