@@ -95,12 +95,17 @@ a contribution.
 
 ## iOS Keyboard
 
-Add Mumla in Settings > General > Keyboard > Keyboards. Full Access is required
-for **local App Group communication**, not cloud transcription. The keyboard is
-dictation-only: there are no letter, space or delete keys, only return. Switch
-keyboards with the system globe below the keyboard. Mumla adds a space between two dictations. The keyboard is meant
-for internal TestFlight builds. Download the model, explicitly start a 15-minute session in
-Mumla, return to your writing app, and select Mumla with the globe key.
+Add Mumla in Settings > General > Keyboard > Keyboards. The recorder is the
+default surface with Full Access; ABC opens a local Swedish/English keyboard.
+Without Full Access, typing is available automatically, without a model or
+microphone session. Full Access is needed for dictation's **local App Group
+communication**, not cloud transcription. Mumla adds a space between dictations.
+
+Download the model and explicitly start a session in Mumla, its widget or the
+Start Mumla keyboard shortcut. Choose 15 minutes, one hour (default) or two hours,
+switch back to your writing app and select Mumla with the globe key. The keyboard
+shows instructions when a session is missing; it never opens Mumla. See the
+[App Store adaptation and verification plan](docs/ios-appstore-keyboard.md).
 
 The containing app owns the microphone and transcription; the keyboard inserts
 the result directly without the clipboard. iOS does not provide a supported

@@ -12,41 +12,44 @@ struct KeyboardPreviewHarness: View {
         return state
     }()
     @State private var fullAccess = true
+    @State private var typingMode = false
     @State private var output = ""
     @State private var preview: String?
     @State private var samples = Array(repeating: 0.0, count: 43)
     private let dictationOnly = CommandLine.arguments.contains("--keyboard-dictation-only")
     var body: some View {
-        VStack(spacing: 16) {
-            Text("Mumla keyboard / UI test").mumlaFont(.headline)
-            HStack {
-                Button("Light") { snapshot.appearance = "light" }
-                Button("Dark") { snapshot.appearance = "dark" }
-                Button("Access") { fullAccess.toggle() }
-                Button("Clear") { output = "" }
-            }.buttonStyle(.bordered).mumlaFont(.caption)
-            Text(output.isEmpty ? " " : output).frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityIdentifier("keyboard.output").padding(20)
-            Spacer(minLength: 0)
-            MumlaKeyboardView(snapshot: snapshot, fullAccess: fullAccess, preview: preview, samples: samples,
-                nextKeyboard: AnyView(Button {} label: { Image(systemName: "globe") }.accessibilityLabel("Next keyboard")),
-                onRecord: {
-                    if snapshot.phase == .recording { snapshot.phase = .result; preview = "Vi ses klockan nio." }
-                    else {
-                        snapshot.heartbeat = Date(); snapshot.phase = .recording; snapshot.recordingStartedAt = Date()
-                        samples = (0..<43).map { 0.15 + abs(sin(Double($0) * 0.77)) * 0.65 }
-                    }
-                }, onCancel: { snapshot.phase = .ready; snapshot.recordingStartedAt = nil; preview = nil },
-                onInsert: { output += KeyboardDictationSpacing.insertion(before: output, text: preview ?? ""); preview = nil; snapshot.phase = .ready },
-                onEnd: { snapshot = .init() }, onKey: { output += $0 },
-                onDelete: { if !output.isEmpty { output.removeLast() } }, onReturn: { output += "\n" }, dictationOnly: dictationOnly,
-                // Mirrors a Face ID iPhone, where iOS shows the globe below the keyboard.
-                showsNextKeyboard: !dictationOnly,
-                // Stands in for opening Mumla: shows the start link instead of switching apps.
-                onStartSession: dictationOnly ? { output = KeyboardSessionDestination.startURL.absoluteString; return true } : nil)
-                .frame(height: keyboardHeight)
+        GeometryReader { geometry in
+            VStack(spacing: 16) {
+                Text("Mumla keyboard / UI test").mumlaFont(.headline)
+                HStack {
+                    Button("Light") { snapshot.appearance = "light" }
+                    Button("Dark") { snapshot.appearance = "dark" }
+                    Button("Access") { fullAccess.toggle() }
+                    Button("Clear") { output = "" }
+                }.buttonStyle(.bordered).mumlaFont(.caption)
+                Text(output.isEmpty ? " " : output).frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("keyboard.output").padding(20)
+                Spacer(minLength: 0)
+                MumlaKeyboardView(snapshot: snapshot, fullAccess: fullAccess, preview: preview, samples: samples,
+                    nextKeyboard: AnyView(Button {} label: { Image(systemName: "globe") }.accessibilityLabel("Next keyboard")),
+                    onRecord: {
+                        if snapshot.phase == .recording { snapshot.phase = .result; preview = "Vi ses klockan nio." }
+                        else {
+                            snapshot.heartbeat = Date(); snapshot.phase = .recording; snapshot.recordingStartedAt = Date()
+                            samples = (0..<43).map { 0.15 + abs(sin(Double($0) * 0.77)) * 0.65 }
+                        }
+                    }, onCancel: { snapshot.phase = .ready; snapshot.recordingStartedAt = nil; preview = nil },
+                    onInsert: { output += KeyboardDictationSpacing.insertion(before: output, text: preview ?? ""); preview = nil; snapshot.phase = .ready },
+                    onEnd: { snapshot = .init() }, onKey: { output += $0 },
+                    onDelete: { if !output.isEmpty { output.removeLast() } }, onReturn: { output += "\n" }, dictationOnly: dictationOnly,
+                    // Mirrors a Face ID iPhone, where iOS shows the globe below the keyboard.
+                    showsNextKeyboard: !dictationOnly, typingMode: typingMode,
+                    onTypingMode: { typingMode.toggle() })
+                    .frame(height: keyboardHeight(landscape: geometry.size.width > geometry.size.height))
+            }
+            .padding(.top, 16).background(palette.background)
+            .frame(width: geometry.size.width, height: geometry.size.height)
         }
-        .padding(.top, 16).background(palette.background)
         .preferredColorScheme(MumlaAppearance(rawValue: snapshot.appearance)?.colorScheme)
         .task {
             while !Task.isCancelled {
@@ -59,9 +62,8 @@ struct KeyboardPreviewHarness: View {
 
 private extension KeyboardPreviewHarness {
     // Mirrors KeyboardViewController.updateHeight() for both surfaces.
-    var keyboardHeight: CGFloat {
-        let landscape = UIDevice.current.orientation.isLandscape
-        if dictationOnly { return landscape ? (preview == nil ? 180 : 224) : (preview == nil ? 226 : 270) }
+    func keyboardHeight(landscape: Bool) -> CGFloat {
+        if dictationOnly && fullAccess && !typingMode { return landscape ? (preview == nil ? 180 : 224) : (preview == nil ? 226 : 270) }
         return landscape ? (preview == nil ? 266 : 306) : (preview == nil ? 344 : 384)
     }
 }
@@ -79,7 +81,7 @@ struct KeyboardHostHarness: View {
                 .autocorrectionDisabled(literal)
                 .keyboardType(literal ? .URL : .default)
                 .accessibilityIdentifier("keyboard.hostField")
-            // Shows the link the keyboard opened, for the open-Mumla UI test.
+            // Detect unexpected app launches while exercising the extension's setup help.
             Text(openedURL).mumlaFont(.caption).accessibilityIdentifier("keyboard.openedURL")
         }.padding(20).onAppear { focused = true }
             .onOpenURL { openedURL = $0.absoluteString }

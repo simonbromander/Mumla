@@ -25,7 +25,7 @@ struct KeyboardSetupSheet: View {
                         Text(session.isStartingKeyboard
                              ? mText("Stanna i Mumla tills sessionen är redo. Första starten kan ta längre tid.", "Stay in Mumla until the session is ready. The first start may take longer.")
                              : session.keyboardSnapshot.isAlive()
-                             ? mText("Gå tillbaka till din app. Mikrofonknappen är redo i Mumla-tangentbordet.", "Return to your app. The microphone key is ready in the Mumla keyboard.")
+                             ? mText("Byt tillbaka till din app. Mikrofonknappen är redo i Mumla-tangentbordet.", "Switch back to your app. The microphone key is ready in the Mumla keyboard.")
                              : session.isPreparingModel
                              ? mText("Språkmodellen förbereds. Mikrofonen är av tills du startar sessionen.", "Preparing the language model. The microphone is off until you start the session.")
                              : mText("Starta en session nedan.", "Start a session below."))
@@ -56,16 +56,17 @@ struct KeyboardSetupSheet: View {
                         .mumlaFont(.title2, weight: .semibold)
                     VStack(alignment: .leading, spacing: 16) {
                         step("01", mText("Lägg till Mumla under Inställningar → Allmänt → Tangentbord → Tangentbord.", "Add Mumla in Settings → General → Keyboard → Keyboards."))
-                        step("02", mText("Aktivera Full åtkomst för Mumla. Det låter tangentbordet prata med appen på den här enheten. Ingenting skickas till en server.", "Enable Full Access for Mumla. This lets the keyboard communicate with the app on this device. Nothing is sent to a server."))
-                        step("03", mText("Välj Mumla med jordgloben och tryck på knappen. Mumla öppnas och startar sessionen. Gå tillbaka med ◀ uppe till vänster.", "Choose Mumla with the globe key and tap the large key. Mumla opens and starts the session. Go back with ◀ in the top-left corner."))
+                        step("02", mText("För diktering: aktivera Full åtkomst för Mumla. Det låter tangentbordet prata med appen på den här enheten. Ingenting skickas till en server. Skrivläget fungerar utan Full åtkomst.", "For dictation, enable Full Access for Mumla. This lets the keyboard communicate with the app on this device. Nothing is sent to a server. Typing works without Full Access."))
+                        step("03", mText("Välj Starta session här i Mumla. Du kan också starta via Mumlas widget eller genvägen Starta Mumla tangentbord.", "Choose Start session here in Mumla. You can also start from Mumla's widget or the Start Mumla keyboard shortcut."))
+                        step("04", mText("Byt tillbaka till din app, välj Mumla med jordgloben och tryck på mikrofonen. Tangentbordet öppnar inte Mumla åt dig.", "Switch back to your app, choose Mumla with the globe key and tap the microphone. The keyboard does not open Mumla for you."))
                     }
                     if session.keyboardSnapshot.isAlive() {
-                        Label(mText("Mikrofonen är aktiv tills sessionen avslutas. Ljud sparas bara när du trycker på inspelningsknappen. Gå tillbaka till din app med ◀ uppe till vänster.", "The microphone stays active until the session ends. Audio is saved only while the recording key is on. Go back to your app with ◀ in the top-left corner."), systemImage: "mic.fill")
+                        Label(mText("Mikrofonen är aktiv tills sessionen avslutas. Ljud sparas bara när du trycker på inspelningsknappen. Byt tillbaka till din app när sessionen är redo.", "The microphone stays active until the session ends. Audio is saved only while the recording key is on. Switch back to your app when the session is ready."), systemImage: "mic.fill")
                             .mumlaFont(.subheadline).foregroundStyle(palette.secondary)
                         Text(session.keyboardSnapshot.expiresAt, style: .time)
                             .mumlaFont(.headline).accessibilityLabel(mText("Sessionen slutar", "Session ends"))
                     } else {
-                        Text(mText("Mikrofonen hålls aktiv under vald sessionstid, vilket använder batteri. Låsning eller ett samtal avslutar sessionen. Tangentbordet är bara för diktering. Mumla lägger själv in mellanslag mellan två dikteringar.", "The microphone stays active for the selected duration, using battery. Locking or a call ends the session. The keyboard is dictation-only. Mumla adds a space between two dictations."))
+                        Text(mText("Mikrofonen hålls aktiv under vald sessionstid, vilket använder batteri. Låsning eller ett samtal avslutar sessionen. Mumla lägger in mellanslag mellan två dikteringar. Välj ABC för att skriva, eller byt till Apples tangentbord med jordgloben.", "The microphone stays active for the selected duration, using battery. Locking or a call ends the session. Mumla adds a space between two dictations. Choose ABC to type, or switch to Apple's keyboard with the globe."))
                             .mumlaFont(.subheadline).foregroundStyle(palette.secondary)
                     }
                     if !session.modelReady {

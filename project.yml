@@ -132,7 +132,7 @@ targets:
         INFOPLIST_FILE: Apps/iOS/MumlaKeyboard/Info.plist
         CODE_SIGN_ENTITLEMENTS: Apps/iOS/MumlaKeyboard/MumlaKeyboard.entitlements
         APPLICATION_EXTENSION_API_ONLY: YES
-        # Dictation-only keyboard surface. Remove here and in MumlaUITests to restore letters.
+        # Recorder by default, with local ABC typing and a fallback without Full Access.
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) MUMLA_DICTATION_ONLY_KEYBOARD"
         SKIP_INSTALL: YES
   MumlaWidgets:

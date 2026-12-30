@@ -9,6 +9,15 @@ Mumla iOS and macOS use the preserved App Store bundle identity:
   replacing this legacy companion identifier, even when earlier rebuilt iOS
   packages omitted the Watch app.
 
+## Keyboard adaptation after build 40
+
+Current source removes the keyboard's responder-chain app launcher from all
+builds, retains the recorder as the default with Full Access, and provides local
+ABC typing automatically without Full Access. Session start is in Mumla, its
+widget or shortcut. See [the adaptation plan](ios-appstore-keyboard.md) for
+verification and remaining physical-device acceptance. No new build was uploaded
+as part of this adaptation. Dated build receipts below describe older binaries.
+
 ## Verified iOS Release 40: 2026-12-09
 
 - Source `55c28417ca944ce4027bd5e8f8babaa230fc9962` is main after PR #27 (UI

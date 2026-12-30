@@ -3,12 +3,11 @@ import MumlaUI
 import SwiftUI
 import UIKit
 
-// MUMLA_DICTATION_ONLY_KEYBOARD (project.yml) ships the dictation-only surface.
-// Remove the flag to restore the full letter keyboard; the typing code stays in place.
+// Prefer the recorder; local typing remains available through ABC and without Full Access.
 #if MUMLA_DICTATION_ONLY_KEYBOARD
-let keyboardIsDictationOnly = true
+let keyboardPrefersDictation = true
 #else
-let keyboardIsDictationOnly = false
+let keyboardPrefersDictation = false
 #endif
 
 @MainActor
@@ -25,11 +24,11 @@ final class KeyboardViewController: UIInputViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         primaryLanguage = typing.language
-        if !keyboardIsDictationOnly { Task { [weak self] in
+        Task { [weak self] in
             guard let self else { return }
             let lexicon = await requestSupplementaryLexicon()
             typing.setLexicon(lexicon.entries.map { (input: $0.userInput, output: $0.documentText) })
-        } }
+        }
         client.onRefresh = { [weak self] in self?.receiveResult(); self?.updateHeight() }
         let root = KeyboardRoot(client: client, controller: self)
         let host = UIHostingController(rootView: root)
@@ -42,7 +41,7 @@ final class KeyboardViewController: UIInputViewController {
             host.view.topAnchor.constraint(equalTo: view.topAnchor),
             host.view.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
-        let height = view.heightAnchor.constraint(equalToConstant: keyboardIsDictationOnly ? 226 : 344)
+        let height = view.heightAnchor.constraint(equalToConstant: usesTypingKeys ? 344 : 226)
         height.priority = .init(999); height.isActive = true
         heightConstraint = height; self.host = host
     }
@@ -65,7 +64,7 @@ final class KeyboardViewController: UIInputViewController {
     override func viewDidLayoutSubviews() { super.viewDidLayoutSubviews(); updateHeight() }
     override func textDidChange(_ textInput: (any UITextInput)?) {
         super.textDidChange(textInput)
-        client.fullAccess = hasFullAccess
+        if client.fullAccess != hasFullAccess { client.start(fullAccess: hasFullAccess); updateHeight() }
         client.returnTitle = returnTitle
         if !applyingEdit { refreshTyping(external: true) }
         receiveResult()
@@ -84,25 +83,10 @@ final class KeyboardViewController: UIInputViewController {
         else if client.snapshot.phase == .failed && client.snapshot.canRetry { client.send(.retry) }
         else { client.send(.start, documentID: textDocumentProxy.documentIdentifier) }
     }
-    /// Opens Mumla with `mumla://keyboard/start`, which starts the keyboard session in the app.
-    /// Internal TestFlight only: App Review guideline 4.4.1 does not let keyboards open other apps.
-    /// `UIApplication.open` is unavailable to extensions at compile time, so the call goes through the
-    /// responder chain to the process's application object (the method Raycast and Wispr Flow rely on).
-    /// iOS opens apps from keyboards only with Full Access. Returns false when no application was found.
-    func openMumlaToStartSession() -> Bool {
-        guard hasFullAccess else { return false }
-        let selector = NSSelectorFromString("openURL:options:completionHandler:")
-        var responder: UIResponder? = self
-        while let current = responder {
-            if let application = current as? UIApplication, application.responds(to: selector) {
-                typealias Open = @convention(c) (AnyObject, Selector, NSURL, NSDictionary, AnyObject?) -> Void
-                let open = unsafeBitCast(application.method(for: selector), to: Open.self)
-                open(application, selector, KeyboardSessionDestination.startURL as NSURL, NSDictionary(), nil)
-                return true
-            }
-            responder = current.next
-        }
-        return false
+    private var usesTypingKeys: Bool { !keyboardPrefersDictation || !client.fullAccess || client.typingMode }
+    func toggleTypingMode() {
+        client.typingMode.toggle()
+        typing.reset(); refreshTyping(); updateHeight()
     }
     func insertResult() {
         guard visible, hasFullAccess, let store = client.store, let result = client.result,
@@ -132,19 +116,19 @@ final class KeyboardViewController: UIInputViewController {
     }
     private func updateHeight() {
         let landscape = view.window?.windowScene?.interfaceOrientation.isLandscape == true
-        let height: CGFloat = keyboardIsDictationOnly
-            ? (landscape ? (client.result == nil ? 180 : 224) : (client.result == nil ? 226 : 270))
-            : (landscape ? (client.result == nil ? 266 : 306) : (client.result == nil ? 344 : 384))
+        let height: CGFloat = usesTypingKeys
+            ? (landscape ? (client.result == nil ? 266 : 306) : (client.result == nil ? 344 : 384))
+            : (landscape ? (client.result == nil ? 180 : 224) : (client.result == nil ? 226 : 270))
         if heightConstraint?.constant != height { heightConstraint?.constant = height }
     }
     func type(_ text: String) {
         // Dictation-only keys insert literally: no autocorrect may rewrite dictated words.
-        if keyboardIsDictationOnly { applyingEdit = true; textDocumentProxy.insertText(text); applyingEdit = false; return }
+        if !usesTypingKeys { applyingEdit = true; textDocumentProxy.insertText(text); applyingEdit = false; return }
         refreshTyping()
         apply(typing.insert(text))
     }
     func delete() {
-        if keyboardIsDictationOnly { applyingEdit = true; textDocumentProxy.deleteBackward(); applyingEdit = false; return }
+        if !usesTypingKeys { applyingEdit = true; textDocumentProxy.deleteBackward(); applyingEdit = false; return }
         refreshTyping()
         apply(typing.delete())
     }
@@ -227,9 +211,9 @@ private struct KeyboardRoot: View {
                 typing.toggleLanguage(); controller?.primaryLanguage = typing.language
             },
             onCorrection: { typing.toggleCorrection() }, onCursorMove: { controller?.moveCursor($0) },
-            pendingAction: client.pending?.action, dictationOnly: keyboardIsDictationOnly,
+            pendingAction: client.pending?.action, dictationOnly: keyboardPrefersDictation,
             showsNextKeyboard: client.showsGlobe,
-            onStartSession: { controller?.openMumlaToStartSession() ?? false })
+            typingMode: client.typingMode, onTypingMode: { controller?.toggleTypingMode() })
     }
 }
 
@@ -255,6 +239,7 @@ private struct KeyboardGlobe: UIViewRepresentable {
 private final class KeyboardClient: ObservableObject {
     @Published var snapshot = KeyboardSessionSnapshot()
     @Published var fullAccess = false
+    @Published var typingMode = false
     @Published var result: KeyboardSessionResult?
     @Published var samples = Array(repeating: 0.0, count: 43)
     @Published var notice: String?
@@ -329,7 +314,7 @@ private final class KeyboardClient: ObservableObject {
                 pending = nil; requestID = nil
                 if next.sessionID != nil && next.phase != .inactive {
                     notice = next.expiresAt <= Date()
-                        ? mText("Sessionens 15 minuter är slut.", "The 15-minute session expired.")
+                        ? mText("Sessionen är slut. Starta en ny i Mumla.", "The session expired. Start a new one in Mumla.")
                         : mText("Mumla-sessionen svarar inte. Starta om den i appen.", "The Mumla session is not responding. Restart it in the app.")
                 } else { notice = next.error }
             }

@@ -1,7 +1,19 @@
 # Mumla Keyboard
 
-Status: experimental internal beta; physical-iPhone acceptance is pending.
-The App Group is assigned to the app and both extensions. Updated 2026-10-07.
+Status: App Store adaptation implemented locally; physical-iPhone acceptance is pending.
+The App Group is assigned to the app and both extensions.
+
+## Current App Store flow
+
+The [App Store adaptation](ios-appstore-keyboard.md) supersedes the internal-beta
+decisions below. The keyboard no longer opens Mumla through the responder chain
+in any build. Start a session in Mumla, from its widget or with its shortcut,
+then switch back to the writing app. The inactive microphone key shows these
+steps. The recorder remains the default with Full Access. ABC opens local
+typing; without Full Access, the local typing surface appears automatically.
+Existing local typing, next-keyboard selection and exactly-once dictation insertion
+remain available. The following dated sections are historical design decisions,
+not instructions for the current release.
 
 ## Dictation From The Keyboard: 2026-12-09
 

@@ -29,13 +29,12 @@ public struct MumlaKeyboardView: View {
     public var onTypingLanguage: () -> Void
     public var onCorrection: () -> Void
     public var onCursorMove: (Int) -> Void
-    /// Dictation-only surface: the recorder plus a minimal input row, no letter keys.
+    /// Prefer the recorder surface. Typing remains available through ABC and without Full Access.
     public var dictationOnly: Bool
     /// False when iOS already shows a globe below the keyboard. Only the dictation row reads it.
     public var showsNextKeyboard: Bool
-    /// Opens Mumla to start the keyboard session. Returns false when Mumla could not be opened;
-    /// the keyboard then shows the written steps instead. Nil keeps the written steps only.
-    public var onStartSession: (() -> Bool)?
+    public var typingMode: Bool
+    public var onTypingMode: () -> Void
     @State private var layout = MumlaKeyboardLayout.letters
     @State private var shift = MumlaKeyboardShift()
     @State private var deleteTask: Task<Void, Never>?
@@ -46,6 +45,7 @@ public struct MumlaKeyboardView: View {
     @State private var suppressSpace = false
     private var active: Bool { snapshot.isAlive() }
     private var recording: Bool { active && snapshot.phase == .recording }
+    private var usesTypingKeys: Bool { !dictationOnly || !fullAccess || typingMode }
 
     public init(snapshot: KeyboardSessionSnapshot, fullAccess: Bool, pending: Bool = false, preview: String? = nil,
                 notice: String? = nil, samples: [Double] = [], nextKeyboard: AnyView,
@@ -58,7 +58,8 @@ public struct MumlaKeyboardView: View {
                 onTypingLanguage: @escaping () -> Void = {}, onCorrection: @escaping () -> Void = {},
                 onCursorMove: @escaping (Int) -> Void = { _ in },
                 pendingAction: KeyboardSessionCommand.Action? = nil, dictationOnly: Bool = false,
-                showsNextKeyboard: Bool = true, onStartSession: (() -> Bool)? = nil) {
+                showsNextKeyboard: Bool = true, typingMode: Bool = false,
+                onTypingMode: @escaping () -> Void = {}) {
         self.snapshot = snapshot; self.fullAccess = fullAccess; self.pending = pending
         self.pendingAction = pendingAction
         self.preview = preview; self.notice = notice; self.samples = samples; self.nextKeyboard = nextKeyboard
@@ -69,14 +70,15 @@ public struct MumlaKeyboardView: View {
         self.correctionAvailable = correctionAvailable
         self.onSuggestion = onSuggestion; self.onTypingLanguage = onTypingLanguage; self.onCorrection = onCorrection
         self.onCursorMove = onCursorMove; self.dictationOnly = dictationOnly
-        self.showsNextKeyboard = showsNextKeyboard; self.onStartSession = onStartSession
+        self.showsNextKeyboard = showsNextKeyboard; self.typingMode = typingMode; self.onTypingMode = onTypingMode
     }
 
     public var body: some View {
         GeometryReader { geometry in
-            let compact = geometry.size.height < (dictationOnly ? 200 : 320)
+            // A landscape result is taller than idle but still needs compact controls.
+            let compact = geometry.size.height < (usesTypingKeys ? 320 : (preview?.isEmpty == false ? 250 : 200))
             let gap: CGFloat = geometry.size.width < 350 ? 3 : 5
-            if dictationOnly {
+            if !usesTypingKeys {
                 dictationSurface(compact: compact, gap: gap)
                     .padding(.horizontal, 6).padding(.vertical, compact ? 6 : 9)
                     .frame(maxWidth: 680).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -84,10 +86,7 @@ public struct MumlaKeyboardView: View {
                 VStack(spacing: compact ? 5 : 8) {
                     HStack(spacing: 8) {
                         lcd(compact: compact)
-                        Button {
-                            if !fullAccess || !active { showActivationRequirement = true }
-                            else { onRecord() }
-                        } label: {
+                        Button(action: recordTapped) {
                             Group {
                                 if pending { Image(systemName: "ellipsis") }
                                 else if recording { Image(systemName: "stop.fill") }
@@ -105,6 +104,10 @@ public struct MumlaKeyboardView: View {
                         .disabled(fullAccess && active && (pending || ![.ready, .recording, .failed].contains(snapshot.phase)))
                         .accessibilityLabel(!fullAccess || !active ? mText("Aktivera diktering", "Enable dictation") : recording ? mText("Stoppa diktering", "Stop dictation") : snapshot.phase == .failed && snapshot.canRetry ? mText("Försök igen", "Retry dictation") : mText("Spela in diktering", "Record dictation"))
                         .accessibilityIdentifier("keyboard.record")
+                        if dictationOnly && fullAccess {
+                            tool("waveform", label: mText("Visa dikteringsläge", "Show dictation mode"), action: onTypingMode)
+                                .accessibilityIdentifier("keyboard.dictationMode")
+                        }
                         if recording {
                             tool("xmark", label: mText("Avbryt diktering", "Cancel dictation"), action: onCancel)
                                 .disabled(pending).accessibilityIdentifier("keyboard.cancel")
@@ -142,7 +145,9 @@ public struct MumlaKeyboardView: View {
         .onAppear { shift.updateAutomatic(automaticUppercase) }
         .onChange(of: typingRevision) { _, _ in shift.updateAutomatic(automaticUppercase) }
         .onChange(of: automaticUppercase) { _, uppercase in shift.updateAutomatic(uppercase) }
-        .onChange(of: fullAccess && active) { _, ready in if ready { showActivationRequirement = false } }
+        .onChange(of: typingMode) { _, _ in showActivationRequirement = false; accentKey = nil }
+        .onChange(of: fullAccess) { _, _ in showActivationRequirement = false }
+        .onChange(of: active) { _, ready in if ready { showActivationRequirement = false } }
         .onChange(of: recording) { _, active in if active { MumlaFeedback.recordStart() } else { MumlaFeedback.recordStop() } }
         .onDisappear {
             deleteTask?.cancel(); deleteTask = nil; showActivationRequirement = false
@@ -262,18 +267,15 @@ public struct MumlaKeyboardView: View {
     }
 
     private func recordTapped() {
-        if !fullAccess { showActivationRequirement = true }
-        else if !active {
-            // Opening Mumla starts the session; the written steps are the fallback.
-            if onStartSession?() != true { showActivationRequirement = true }
-        } else { onRecord() }
+        if !fullAccess || !active { showActivationRequirement = true }
+        else { onRecord() }
     }
     private var recordDisabled: Bool {
         fullAccess && active && (pending || ![.ready, .recording, .failed].contains(snapshot.phase))
     }
     private var recordSymbol: String {
         if !fullAccess { return "lock.fill" }
-        if !active { return onStartSession == nil ? "mic.slash.fill" : "arrow.up.forward.app" }
+        if !active { return "mic.slash.fill" }
         if pending || snapshot.phase == .transcribing || snapshot.phase == .preparing { return "ellipsis" }
         if recording { return "stop.fill" }
         if snapshot.phase == .failed && snapshot.canRetry { return "arrow.clockwise" }
@@ -282,10 +284,7 @@ public struct MumlaKeyboardView: View {
     }
     private var recordTitle: String {
         if !fullAccess { return mText("Slå på Full åtkomst", "Turn on Full Access") }
-        if !active {
-            return onStartSession == nil ? mText("Starta session i Mumla", "Start a session in Mumla")
-                : mText("Öppna Mumla och starta", "Open Mumla to start")
-        }
+        if !active { return mText("Så startar du diktering", "How to start dictation") }
         if pending, pendingAction == .start { return mText("Startar mikrofonen …", "Starting microphone …") }
         if pending { return mText("Väntar på Mumla …", "Waiting for Mumla …") }
         if recording { return mText("Tryck för att sluta", "Tap to stop") }
@@ -299,7 +298,7 @@ public struct MumlaKeyboardView: View {
     }
     private var recordAccessibilityLabel: String {
         if !fullAccess { return mText("Aktivera diktering", "Enable dictation") }
-        if !active { return onStartSession == nil ? mText("Aktivera diktering", "Enable dictation") : mText("Öppna Mumla och starta session", "Open Mumla and start session") }
+        if !active { return mText("Aktivera diktering", "Enable dictation") }
         if recording { return mText("Stoppa diktering", "Stop dictation") }
         if snapshot.phase == .failed && snapshot.canRetry { return mText("Försök igen", "Retry dictation") }
         return mText("Spela in diktering", "Record dictation")
@@ -310,15 +309,19 @@ public struct MumlaKeyboardView: View {
         }.buttonStyle(MumlaKeyStyle(radius: 7)).accessibilityLabel(label)
     }
 
-    /// The owner types with Apple's keyboard, so the dictation row keeps only return, plus the globe
-    /// on devices where iOS does not show its own globe below the keyboard.
-    /// Dictated results get their own leading space (KeyboardDictationSpacing).
-    /// Internal TestFlight only: without space and delete, App Review guideline 4.4.1 is not met.
+    /// Keep the recorder uncluttered; ABC opens the local typing fallback.
+    /// The system supplies its own globe on some devices.
     private func dictationRow(compact: Bool, gap: CGFloat) -> some View {
         HStack(spacing: gap) {
             if showsNextKeyboard {
                 nextKeyboard.frame(width: 56, height: compact ? 34 : 42).mumlaSurface(radius: 5)
             }
+            Button(action: onTypingMode) {
+                Text("ABC").mumlaFont(size: 13, weight: .medium)
+                    .frame(width: 48, height: compact ? 34 : 42)
+            }.buttonStyle(MumlaKeyStyle(radius: 5))
+                .accessibilityLabel(mText("Visa skrivläge", "Show typing mode"))
+                .accessibilityIdentifier("keyboard.typingMode")
             Text("mumla").mumlaFont(size: 13, weight: .medium).foregroundStyle(palette.secondary)
                 .frame(maxWidth: .infinity).accessibilityHidden(true)
             returnKey(compact: compact, width: 88)
@@ -414,7 +417,7 @@ public struct MumlaKeyboardView: View {
     }
 
     @ViewBuilder private func activationRequirement(compact: Bool) -> some View {
-        if dictationOnly {
+        if !usesTypingKeys {
             // The globe stays in the bottom row, so the help only needs a close control.
             HStack(alignment: .top, spacing: 8) {
                 Text(activationMessage)
@@ -446,14 +449,11 @@ public struct MumlaKeyboardView: View {
 
     private var activationMessage: String {
         if !fullAccess {
-            return mText("Slå på Full åtkomst för Mumla under Inställningar → Allmänt → Tangentbord → Tangentbord. Den behövs bara för att prata med Mumla-appen på enheten.",
-                         "Turn on Full Access for Mumla in Settings → General → Keyboard → Keyboards. Mumla uses it only to talk to the Mumla app on this device.")
+            return mText("Du kan skriva utan Full åtkomst. För diktering: slå på Full åtkomst för Mumla under Inställningar → Allmänt → Tangentbord → Tangentbord. Den behövs för att prata med Mumla-appen på enheten. Starta sedan en session i Mumla och byt tillbaka hit.",
+                         "You can type without Full Access. For dictation, turn on Full Access for Mumla in Settings → General → Keyboard → Keyboards. It lets the keyboard talk to the Mumla app on this device. Then start a session in Mumla and switch back here.")
         }
-        let steps = dictationOnly
-            ? mText("1. Öppna Mumla och välj Starta session (eller använd widgeten eller Åtgärdsknappen).\n2. Gå tillbaka hit och tryck på mikrofonen. Sessionen räcker i den tid du valt.",
-                    "1. Open Mumla and choose Start session (or use the widget or the Action button).\n2. Come back here and tap the microphone. The session lasts for the time you chose.")
-            : mText("Öppna Mumla, tryck på tangentbordsikonen och välj Starta session. Eller använd Mumlas widget eller genväg. Gå sedan tillbaka hit.",
-                    "Open Mumla, tap the keyboard icon and choose Start session. Or use Mumla's widget or shortcut. Then return here.")
+        let steps = mText("Öppna Mumla och välj Starta session, eller använd Mumlas widget eller genvägen Starta Mumla tangentbord. Byt tillbaka till din app och tryck på mikrofonen här.",
+                          "Open Mumla and choose Start session, or use Mumla's widget or the Start Mumla keyboard shortcut. Switch back to your app and tap the microphone here.")
         return [notice ?? snapshot.error, steps].compactMap { $0 }.joined(separator: "\n\n")
     }
 
@@ -488,7 +488,7 @@ public struct MumlaKeyboardView: View {
         .accessibilityIdentifier("keyboard.status")
     }
     private var status: String {
-        if !fullAccess { return mText("FULL ÅTKOMST", "FULL ACCESS") }
+        if !fullAccess { return mText("SKRIVLÄGE", "TYPING MODE") }
         if !active && snapshot.sessionID != nil && snapshot.phase != .inactive {
             return snapshot.expiresAt <= Date() ? mText("SESSIONEN ÄR SLUT", "SESSION EXPIRED") : mText("ANSLUTNING BRUTEN", "CONNECTION LOST")
         }
@@ -513,7 +513,7 @@ public struct MumlaKeyboardView: View {
         }
     }
     private var detail: String {
-        if !fullAccess { return mText("Aktivera Full åtkomst i Inställningar.", "Enable Full Access in Settings.") }
+        if !fullAccess { return mText("Skriv utan Full åtkomst. Diktering kräver den.", "Type without Full Access. Dictation needs it.") }
         if !active { return mText("Starta tangentbordssessionen i Mumla.", "Start the keyboard session in Mumla.") }
         if pendingAction == .start { return mText("Börja prata när REC visas.", "Speak when REC appears.") }
         if pending { return mText("Väntar på Mumla.", "Waiting for Mumla.") }
