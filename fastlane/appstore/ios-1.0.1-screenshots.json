@@ -1,0 +1,183 @@
+{
+  "app_source": "325d4d3393e6dd9ff0d3eb19a0a263a81d42a2fe",
+  "capture": "Real Simulator screenshots; unmodified app surfaces with local sample transcript data. No real audio or purchases.",
+  "simulator": "iOS/watchOS 26.5",
+  "screenshots": [
+    {
+      "file": "en-US/ipad-01-recorder-light.png",
+      "size": [
+        2064,
+        2752
+      ],
+      "sha256": "de4df5dcda33302485cf6a3036075350c2ae48782b226097ba0301173e57823f"
+    },
+    {
+      "file": "en-US/ipad-02-history.png",
+      "size": [
+        2064,
+        2752
+      ],
+      "sha256": "036d634f1468de01af9ca7e140f5203f57313193fcbc408003d7eecc83c1da8a"
+    },
+    {
+      "file": "en-US/ipad-03-voice-notes.png",
+      "size": [
+        2064,
+        2752
+      ],
+      "sha256": "a1a43bcdf0f7ff6a53ee5235df8512807918fa1a888c8bcf9a7f6a059ace0183"
+    },
+    {
+      "file": "en-US/ipad-04-dictionary.png",
+      "size": [
+        2064,
+        2752
+      ],
+      "sha256": "7b56181abfea6630105326d7c631a7d94cec884ac8f88783d9625ce48a031508"
+    },
+    {
+      "file": "en-US/ipad-05-recorder-dark.png",
+      "size": [
+        2064,
+        2752
+      ],
+      "sha256": "0b8ed8671a51ece48faccd9bb661b8137b7689aa0d8d637c939d153f2b393590"
+    },
+    {
+      "file": "en-US/iphone-01-recorder-light.png",
+      "size": [
+        1320,
+        2868
+      ],
+      "sha256": "831f835397e0f3e01d86e9c0362b9fb618668dbeebc8c76ed0be55d976d24cd4"
+    },
+    {
+      "file": "en-US/iphone-02-history.png",
+      "size": [
+        1320,
+        2868
+      ],
+      "sha256": "f77e11ea4df9c458c84cf4603f036c5eb5751e39824dad203081b4a6a7ba1972"
+    },
+    {
+      "file": "en-US/iphone-03-voice-notes.png",
+      "size": [
+        1320,
+        2868
+      ],
+      "sha256": "ac1449269e10161915c2220ee81e7dcd7e4d46d37c0e939d601e6aea3faea887"
+    },
+    {
+      "file": "en-US/iphone-04-dictionary.png",
+      "size": [
+        1320,
+        2868
+      ],
+      "sha256": "b0a4530bfab57fd8167898e09f3684a24a1099ea3d2ac9da9335a64aa154ece7"
+    },
+    {
+      "file": "en-US/iphone-05-recorder-dark.png",
+      "size": [
+        1320,
+        2868
+      ],
+      "sha256": "bab038067ec627367f847345b80ca22ef95eec243a87784dc79b77410c033755"
+    },
+    {
+      "file": "en-US/watch-01-recorder.png",
+      "size": [
+        416,
+        496
+      ],
+      "sha256": "58b9e51e67fc448e0413a7b98a5f7d8345818bd88ef60af773ea68714b61240d"
+    },
+    {
+      "file": "sv/ipad-01-recorder-light.png",
+      "size": [
+        2064,
+        2752
+      ],
+      "sha256": "a3f2006da8136c4bb7135b9c73f21c4abb43d94bce5d16d8ba339b19369545b8"
+    },
+    {
+      "file": "sv/ipad-02-history.png",
+      "size": [
+        2064,
+        2752
+      ],
+      "sha256": "49bd37a933f720945682decee9b61dfe8f4208a02c9a408398e524d17cc28eb5"
+    },
+    {
+      "file": "sv/ipad-03-voice-notes.png",
+      "size": [
+        2064,
+        2752
+      ],
+      "sha256": "1cc2cc4e2ef136a6c7814707868d593b965bed10e3cb30f2ad030f679ac101a0"
+    },
+    {
+      "file": "sv/ipad-04-dictionary.png",
+      "size": [
+        2064,
+        2752
+      ],
+      "sha256": "abab41a1cdf9b9721da2ea5cc1b28f238fcdf24de74e3687f3d2b0fc811db2af"
+    },
+    {
+      "file": "sv/ipad-05-recorder-dark.png",
+      "size": [
+        2064,
+        2752
+      ],
+      "sha256": "8cfe86e400112e24535df468648d2262cdee43a7752224ab73620e65605b4b08"
+    },
+    {
+      "file": "sv/iphone-01-recorder-light.png",
+      "size": [
+        1320,
+        2868
+      ],
+      "sha256": "0b1487338b7972060ae06cd15c29124c8977448b60992e1c5c9aa1fbb8c6d356"
+    },
+    {
+      "file": "sv/iphone-02-history.png",
+      "size": [
+        1320,
+        2868
+      ],
+      "sha256": "e4cbadeaa56879283854d78d881c0e9f80a9c803c06f0b20914549c116905037"
+    },
+    {
+      "file": "sv/iphone-03-voice-notes.png",
+      "size": [
+        1320,
+        2868
+      ],
+      "sha256": "109a8293dc95b4abee661fe3e286b484076db3aadacd05d89087e130728c72b7"
+    },
+    {
+      "file": "sv/iphone-04-dictionary.png",
+      "size": [
+        1320,
+        2868
+      ],
+      "sha256": "6063648248de9a51233bc97b4c0dc57363253f36673b59bbee330a02c9a1a7d6"
+    },
+    {
+      "file": "sv/iphone-05-recorder-dark.png",
+      "size": [
+        1320,
+        2868
+      ],
+      "sha256": "aaaf3c96171d576c807c84b9f1e82c7d48ed3ce8686f7978b03b42656cda115f"
+    },
+    {
+      "file": "sv/watch-01-recorder.png",
+      "size": [
+        416,
+        496
+      ],
+      "sha256": "58b9e51e67fc448e0413a7b98a5f7d8345818bd88ef60af773ea68714b61240d"
+    }
+  ]
+}

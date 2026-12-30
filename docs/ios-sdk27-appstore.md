@@ -51,3 +51,29 @@ that as a signing-environment blocker and preserve the verified unsigned result.
   App Store version, read back the selected new build and submission state.
 - Physical-iPhone microphone/background continuity and real purchase acceptance
   remain distinct from Simulator tests. Do not mark them complete without evidence.
+
+## Store materials
+
+`fastlane/appstore/ios-1.0.1.json` contains the proposed Swedish/English listing
+and review instructions. It describes the implemented Swedish iOS recognizer,
+the foreground-started keyboard session and the optional Apple Intelligence
+tools. It does not promise English iOS speech recognition, cloud sync or iPhone
+call recording. Keep the existing review contact rather than putting personal
+contact details in source control.
+
+`AppStoreScreenshotTests` captures the real recorder, history, voice-note and
+dictionary views with local sample data in both languages and both appearances.
+Run it on an iPhone Pro Max and a 13-inch iPad Simulator. Capture the preserved
+Watch companion's real idle view separately, without recording or downloading
+a model. Export the XCTest attachments with `xcresulttool export attachments`.
+The images remain unmodified; no generated device mockups or DEBUG keyboard
+preview shell are used. The versioned screenshot manifest records their source,
+dimensions and checksums; generated images and result bundles stay in the local
+release evidence directory rather than adding large binaries to Git history.
+
+Before applying the listing, preserve the current App Store metadata and old
+screenshot identifiers. Replace the old pending version's paywall/library
+screenshots only after the new candidate is processed. Read back the selected
+build, all locale text, screenshot processing and manual release setting. A
+browser sign-in may still be needed for Apple's privacy/compliance forms; an
+API upload alone does not establish that the version is ready for review.

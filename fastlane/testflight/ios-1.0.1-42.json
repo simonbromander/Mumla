@@ -1,0 +1,9 @@
+{
+  "version": "1.0.1",
+  "build": "42",
+  "platform": "IOS",
+  "localizations": {
+    "sv": "App Store-kandidat byggd med Xcode 27.3 och iOS/watchOS 27 SDK.\n\nKontrollera svensk diktering och mikrofonstart på din iPhone. Starta en tangentbordssession i Mumla och växla tillbaka till ett vanligt textfält. Prova att starta och stoppa, infoga ett resultat en gång och växla till Apples tangentbord. Kontrollera även Historik, Ordlista, Röstanteckningar samt ljust och mörkt utseende. Valfria textverktyg kräver Apple Intelligence på en kompatibel enhet.\n\nKaffeköpen är dolda tills produkterna är konfigurerade. Inga köp behöver testas i denna build. Taligenkänningen körs lokalt; internet behövs för modellhämtningen.",
+    "en-US": "App Store candidate built with Xcode 27.3 and the iOS/watchOS 27 SDKs.\n\nCheck Swedish dictation and microphone startup on your iPhone. Start a keyboard session in Mumla and switch back to a normal text field. Test starting and stopping, inserting one result once, and switching to Apple's keyboard. Also check History, Dictionary, Voice notes, and light/dark appearance. Optional text tools require Apple Intelligence on a compatible device.\n\nCoffee purchases are hidden until the products are configured. No purchases need testing in this build. Speech recognition runs locally; internet is needed for the model download."
+  }
+}
