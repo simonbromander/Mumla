@@ -1,0 +1,45 @@
+{
+  "identifier" : "A2D8C104-46BE-412E-858D-5B403B8D7EB3",
+  "nonRenewingSubscriptions" : [],
+  "products" : [
+    {
+      "displayPrice" : "1.99",
+      "familyShareable" : false,
+      "internalID" : "10",
+      "localizations" : [{ "description" : "Optional one-time support. No features unlocked.", "displayName" : "A coffee", "locale" : "en_US" }],
+      "productID" : "com.mumla.app.tip.coffee",
+      "referenceName" : "Coffee test tip",
+      "type" : "Consumable"
+    },
+    {
+      "displayPrice" : "4.99",
+      "familyShareable" : false,
+      "internalID" : "11",
+      "localizations" : [{ "description" : "Optional one-time support. No features unlocked.", "displayName" : "A fika", "locale" : "en_US" }],
+      "productID" : "com.mumla.app.tip.fika",
+      "referenceName" : "Fika test tip",
+      "type" : "Consumable"
+    },
+    {
+      "displayPrice" : "9.99",
+      "familyShareable" : false,
+      "internalID" : "12",
+      "localizations" : [{ "description" : "Optional one-time support. No features unlocked.", "displayName" : "A round of coffees", "locale" : "en_US" }],
+      "productID" : "com.mumla.app.tip.round",
+      "referenceName" : "Round test tip",
+      "type" : "Consumable"
+    },
+    {
+      "displayPrice" : "0.99",
+      "familyShareable" : false,
+      "internalID" : "13",
+      "localizations" : [{ "description" : "Unrelated transaction test.", "displayName" : "Unrelated", "locale" : "en_US" }],
+      "productID" : "com.mumla.test.unrelated",
+      "referenceName" : "Unrelated test product",
+      "type" : "Consumable"
+    }
+  ],
+  "settings" : { "_failTransactionsEnabled" : false, "_locale" : "en_US", "_storefront" : "USA", "_storeKitErrors" : [] },
+  "subscriptionGroups" : [],
+  "version" : { "major" : 3, "minor" : 0 }
+}

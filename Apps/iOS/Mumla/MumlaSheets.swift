@@ -12,6 +12,8 @@ struct MumlaSettingsSheet: View {
     @State private var showAbout = false
     @State private var showKeyboard = false
     @State private var showTextPreferences = false
+    @EnvironmentObject private var tips: CoffeeTipStore
+    @State private var showSupport = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -44,6 +46,8 @@ struct MumlaSettingsSheet: View {
                     Divider().padding(.vertical, 4)
                     sectionTitle(mText("Om Mumla", "About Mumla"))
                     readout("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")
+                    action(mText("Stöd Mumla", "Support Mumla"), symbol: "cup.and.saucer") { showSupport = true }
+                        .accessibilityIdentifier("settings.support")
                     action(mText("Om Mumla", "About Mumla"), symbol: "info.circle") { showAbout = true }
                         .accessibilityIdentifier("settings.about")
                 }.padding(24)
@@ -56,6 +60,7 @@ struct MumlaSettingsSheet: View {
         .sheet(isPresented: $showAbout) { MumlaAboutView() }
         .sheet(isPresented: $showKeyboard) { KeyboardSetupSheet(session: session) }
         .sheet(isPresented: $showTextPreferences) { LocalTextPreferencesView() }
+        .sheet(isPresented: $showSupport) { CoffeeTipView(store: tips) }
     }
 
     private func sectionTitle(_ title: String) -> some View {
