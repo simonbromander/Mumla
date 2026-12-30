@@ -50,3 +50,11 @@ implementation; no selection or saved value can activate them.
 - iOS checks use Simulator fixtures; they do not establish device recording,
   haptics, real StoreKit payments or App Store acceptance. Mac UI XCTest
   execution was not performed for this change. No release was published.
+- The arm64 iOS Simulator Release build passes. It initially found an existing
+  cross-module opaque SwiftUI `task` type leak in the copied-mark helper. A
+  private `ViewModifier` now keeps that task type inside MumlaUI while retaining
+  its cancellation/timing behavior. The voice-note playback/copy/delete UI
+  regression passes after this repair; the full Swift suite was rerun too.
+  The optimized app has no style picker or DEBUG tip implementation, no test
+  StoreKit configuration and no credential files. Neither extension contains
+  the tip client. This is a local Simulator build, not a signed device upload.

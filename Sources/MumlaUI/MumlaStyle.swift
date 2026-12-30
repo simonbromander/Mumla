@@ -536,10 +536,18 @@ public struct MumlaCopySymbol: View {
 public extension View {
     /// Clears a "Copied" mark after a short while. Leaving the view or copying something else restarts it.
     func mumlaClearsCopied(_ copied: Binding<UUID?>) -> some View {
-        task(id: copied.wrappedValue) {
-            guard copied.wrappedValue != nil else { return }
+        modifier(MumlaCopiedMarkReset(copied: copied))
+    }
+}
+
+// Keep SwiftUI's task return type behind the package's modifier boundary.
+private struct MumlaCopiedMarkReset: ViewModifier {
+    @Binding var copied: UUID?
+    func body(content: Content) -> some View {
+        content.task(id: copied) {
+            guard copied != nil else { return }
             do { try await Task.sleep(for: MumlaFeedback.copiedDuration) } catch { return }
-            copied.wrappedValue = nil
+            copied = nil
         }
     }
 }
