@@ -41,8 +41,9 @@ that as a signing-environment blocker and preserve the verified unsigned result.
 - Run hosted iOS tests and focused keyboard, appearance and support-visibility
   UI checks on a supported iOS 27 Simulator, with ad-hoc Simulator signing for
   App Group communication. Fixtures must not record real audio or buy anything.
-- Build the unsigned device archive only after those checks pass. Record source,
-  toolchain, SDK, version/build and archive checksum in the artifact manifest.
+- Build the unsigned device archive after package/release-helper tests pass.
+  Record source, toolchain, SDK, version/build and archive checksum in the
+  artifact manifest. Creating an unsigned artifact is not a release approval.
 - Audit signed/exported app, extensions and Watch: signatures, profiles, team,
   App Group, production iCloud, versions, device architectures and dSYM UUIDs.
   Confirm genuine SDK 27 metadata, matching runtime libraries, bundled licenses,
@@ -51,6 +52,22 @@ that as a signing-environment blocker and preserve the verified unsigned result.
   App Store version, read back the selected new build and submission state.
 - Physical-iPhone microphone/background continuity and real purchase acceptance
   remain distinct from Simulator tests. Do not mark them complete without evidence.
+
+### Hosted Simulator infrastructure
+
+The December `xcode-27-arm64` image has a reported Simulator regression that
+can overload the host and stall unrelated compiler commands after boot:
+[runner-images #15553](https://github.com/actions/runner-images/issues/15553)
+and [#15609](https://github.com/actions/runner-images/issues/15609). Selecting
+the available iOS 27.2 runtime follows the maintainer's recommendation, but is
+not proof that a particular run is unaffected.
+
+`SDK 27 iOS candidate` separately runs package/release-helper tests and archives
+without booting a Simulator. It uses no credentials and performs no upload to
+Apple. It preserves a candidate for local signing and internal device testing
+even when the full Contributor CI Simulator job is blocked. Do not describe the
+separate candidate job as passing the hosted iOS/UI gates. Keep App Review on
+hold until the outstanding SDK 27 runtime acceptance has actual evidence.
 
 ## Store materials
 

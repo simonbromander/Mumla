@@ -1,0 +1,62 @@
+name: SDK 27 iOS candidate
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_number:
+        description: Unsigned iOS candidate build number
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sdk27-candidate-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  archive:
+    name: Test core and preserve unsigned iOS archive
+    runs-on: xcode-27
+    timeout-minutes: 45
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Validate request and toolchain
+        env:
+          REQUESTED_BUILD: ${{ inputs.build_number }}
+          REQUEST_ACTOR: ${{ github.actor }}
+          REPOSITORY_OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          test "$REQUEST_ACTOR" = "$REPOSITORY_OWNER"
+          [[ "$REQUESTED_BUILD" =~ ^[1-9][0-9]*$ ]]
+          xcodebuild -version
+          test "$(xcodebuild -version | tail -1)" = 'Build version 27C47'
+          test "$(xcrun --sdk iphoneos --show-sdk-version | cut -d. -f1)" = 27
+          if ! xcrun metal --version; then
+            xcodebuild -downloadComponent MetalToolchain
+          fi
+      - name: Swift package tests
+        run: swift test
+      - name: Release-helper unit tests
+        run: /usr/bin/ruby -e 'Dir.glob("fastlane/tests/*_test.rb").sort.each { |path| require File.expand_path(path) }'
+      - name: Archive unsigned iOS candidate without booting a Simulator
+        env:
+          IOS_ARCHIVE_BUILD: ${{ inputs.build_number }}
+          RELEASE_ACTOR: ${{ github.actor }}
+          RELEASE_OWNER: ${{ github.repository_owner }}
+        run: bash scripts/ci_ios_sdk27.sh archive
+      - name: Preserve unsigned archive and source manifest
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-sdk27-unsigned-${{ inputs.build_number }}
+          path: .build/SDK27Artifacts/
+          retention-days: 7
+
+  # This creates an unsigned candidate, not an App Store release. Simulator
+  # acceptance is tracked in Contributor CI; signing and upload remain local.
