@@ -12,6 +12,11 @@ on:
         type: string
         required: false
         default: ""
+      ios_runtime_checks:
+        description: Run hosted iOS/UI acceptance on a healthy SDK 27 Simulator runner
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -87,6 +92,9 @@ jobs:
             -destination 'generic/platform=watchOS Simulator' -derivedDataPath .build/CI-iOS \
             CODE_SIGNING_ALLOWED=NO DEVELOPMENT_TEAM= build-for-testing
       - name: Hosted iOS and focused UI checks
+        # Opt-in until runner-images #15553/#15609 is resolved. Package tests
+        # and all native build checks remain mandatory for contributions.
+        if: github.event_name == 'workflow_dispatch' && inputs.ios_runtime_checks
         run: bash scripts/ci_ios_sdk27.sh test
       - name: Archive unsigned iOS candidate
         if: github.event_name == 'workflow_dispatch' && inputs.ios_archive_build != ''

@@ -2,15 +2,17 @@
 
 ## Status
 
-Apple received the signed IPA on 2026-12-30 at 12:24:53 UTC. At 12:47 UTC,
-the delivery was still `PROCESSING`, with no errors, warnings or informational
-issues reported. Processing completion, TestFlight availability and localized
-testing-note publication are not yet confirmed. Do not upload this build again
-while that delivery is processing.
+Apple received the signed IPA on 2026-12-30 at 12:24:53 UTC. Processing completed
+and the delivery is `COMPLETE`, with no errors, warnings or informational issues.
+Build 42 is `VALID` and `IN_BETA_TESTING` for the existing internal audience.
+Swedish and English testing notes were published and read back successfully.
+No external beta submission or new tester access was added.
 
-The App Store version is still tied to the old build 22 in
-`PENDING_DEVELOPER_RELEASE`. It has not been published or replaced by this work.
-Build 42 has not been submitted to App Review. Keep public release manual.
+The old approved build 22 was removed from the pending version. The App Store
+version now selects build 42 in `PREPARE_FOR_SUBMISSION`, with `MANUAL` public
+release. Current Swedish/English listing text, subtitles, privacy/support links,
+review instructions and all 22 new screenshots were applied and read back.
+Build 42 has not been submitted to App Review or publicly released.
 
 ## Build and verification
 
@@ -47,6 +49,8 @@ not counted as passing those tests. The hosted image has a reported Simulator
 regression: [runner-images #15553](https://github.com/actions/runner-images/issues/15553)
 and [#15609](https://github.com/actions/runner-images/issues/15609). This is a
 suspected infrastructure cause, not a measured diagnosis of the remote host.
+Hosted iOS/UI checks are now explicitly opt-in in Contributor CI while the
+image is affected; package and native build checks remain mandatory.
 
 Focused store-surface/support-visibility UI checks passed on local iPhone and
 iPad Simulators running iOS 26.5. Real screenshots in Swedish/English, light/dark
@@ -68,9 +72,10 @@ acceptance has actual evidence.
   signed/unsigned archives, IPA, symbols, signature/fidelity reports and store
   asset backups. No signing material is included in GitHub artifacts.
 
-After Apple finishes processing, verify the existing internal TestFlight
-audience and publish/read back the testing notes. Then replace build 22 with
-build 42 and apply/read back the current listing and screenshots. Browser
-sign-in is still needed to inspect Apple's privacy/compliance forms; the
-public API did not expose the privacy questionnaire. No prices, agreements,
-bank details, tester access or public availability were changed.
+TestFlight availability, the existing internal audience, testing notes, selected
+build 42, listing, subtitles, review notes and all screenshot processing/order
+were verified. Browser sign-in is still needed to inspect Apple's
+privacy/compliance forms; the public API did not expose the privacy questionnaire.
+SDK 27 physical-phone/runtime acceptance is also outstanding before App Review.
+No prices, agreements, bank details, tester access or public availability were
+changed. Do not upload build 42 again; continue with the already processed build.

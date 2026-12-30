@@ -62,6 +62,11 @@ and [#15609](https://github.com/actions/runner-images/issues/15609). Selecting
 the available iOS 27.2 runtime follows the maintainer's recommendation, but is
 not proof that a particular run is unaffected.
 
+Contributor CI keeps package/release-helper tests and all native build checks
+mandatory. The newly added hosted iOS/UI step is explicitly requested with
+`ios_runtime_checks` while the hosted image is affected; it is not represented
+as passing when skipped. A release still needs recorded runtime acceptance.
+
 `SDK 27 iOS candidate` separately runs package/release-helper tests and archives
 without booting a Simulator. It uses no credentials and performs no upload to
 Apple. It preserves a candidate for local signing and internal device testing
