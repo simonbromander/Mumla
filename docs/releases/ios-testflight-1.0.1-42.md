@@ -102,3 +102,23 @@ changed by this submission. China-mainland compliance notices remain visible;
 no regional availability or regulatory declarations were changed.
 No prices, agreements, bank details or tester access were changed. Do not upload
 build 42 again or submit a duplicate review request.
+
+## Availability follow-up — 2026-12-30
+
+The owner requested restoring availability so the new app can be released after
+approval. The authenticated availability page currently has **0 of 175 countries
+or regions** enabled. A change was previewed for Sweden without saving. Apple's
+confirmation says the app would become available there within **24 hours**;
+the dialog offers no condition tied to approval of build 42.
+
+Version 1.0 is still marked **Ready for Distribution**, while 1.0.1 (42) is
+**Waiting for Review**. Restoring app-level territory availability now could
+therefore expose the old approved version before build 42 is ready. The preview
+was cancelled and the page still showed zero enabled territories. No availability
+or release-mode change was saved.
+
+The owner has been asked whether to wait for build 42's approval or accept
+immediate restoration of the old version, and which countries to enable. Do not
+treat the preview as a completed restoration. To avoid exposing the old app,
+finish review and release the new approved version before enabling its intended
+territories. Keep the existing submission and do not re-upload the binary.
