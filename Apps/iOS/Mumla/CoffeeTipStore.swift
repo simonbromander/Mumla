@@ -121,6 +121,13 @@ final class CoffeeTipStore: ObservableObject {
         }
     }
 
+    static var supportEnabledForApplication: Bool {
+        #if DEBUG
+        if CommandLine.arguments.contains("--ui-testing"), CommandLine.arguments.contains("--coffee-tips-fixture") { return true }
+        #endif
+        return Bundle.main.object(forInfoDictionaryKey: "MumlaTipsEnabled") as? Bool ?? false
+    }
+
     static func forApplication() -> CoffeeTipStore {
         #if DEBUG
         if CommandLine.arguments.contains("--ui-testing"), CommandLine.arguments.contains("--coffee-tips-fixture") {

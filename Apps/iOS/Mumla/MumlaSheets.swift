@@ -44,8 +44,10 @@ struct MumlaSettingsSheet: View {
                     Divider().padding(.vertical, 4)
                     sectionTitle(mText("Om Mumla", "About Mumla"))
                     readout("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")
-                    action(mText("Stöd Mumla", "Support Mumla"), symbol: "cup.and.saucer") { showSupport = true }
-                        .accessibilityIdentifier("settings.support")
+                    if CoffeeTipStore.supportEnabledForApplication {
+                        action(mText("Stöd Mumla", "Support Mumla"), symbol: "cup.and.saucer") { showSupport = true }
+                            .accessibilityIdentifier("settings.support")
+                    }
                     action(mText("Om Mumla", "About Mumla"), symbol: "info.circle") { showAbout = true }
                         .accessibilityIdentifier("settings.about")
                 }.padding(24)

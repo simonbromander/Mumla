@@ -6,6 +6,12 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      ios_archive_build:
+        description: Optional unsigned iOS archive build number (maintainer only)
+        type: string
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -37,17 +43,21 @@ jobs:
 
   native:
     name: Swift tests and native builds
-    runs-on: macos-26
-    timeout-minutes: 45
+    needs: secrets
+    runs-on: xcode-27
+    timeout-minutes: 90
     env:
-      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
       - name: Toolchain
         run: |
+          set -euo pipefail
           xcodebuild -version
+          test "$(xcodebuild -version | tail -1)" = 'Build version 27C47'
+          test "$(xcrun --sdk iphoneos --show-sdk-version | cut -d. -f1)" = 27
           swift --version
           if ! xcrun metal --version; then
             xcodebuild -downloadComponent MetalToolchain
@@ -76,3 +86,28 @@ jobs:
           xcodebuild -project Mumla.xcodeproj -scheme MumlaWatch -configuration Debug \
             -destination 'generic/platform=watchOS Simulator' -derivedDataPath .build/CI-iOS \
             CODE_SIGNING_ALLOWED=NO DEVELOPMENT_TEAM= build-for-testing
+      - name: Hosted iOS and focused UI checks
+        run: bash scripts/ci_ios_sdk27.sh test
+      - name: Archive unsigned iOS candidate
+        if: github.event_name == 'workflow_dispatch' && inputs.ios_archive_build != ''
+        env:
+          IOS_ARCHIVE_BUILD: ${{ inputs.ios_archive_build }}
+          RELEASE_ACTOR: ${{ github.actor }}
+          RELEASE_OWNER: ${{ github.repository_owner }}
+        run: bash scripts/ci_ios_sdk27.sh archive
+      - name: Preserve unsigned archive and source manifest
+        if: github.event_name == 'workflow_dispatch' && inputs.ios_archive_build != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-sdk27-unsigned-${{ inputs.ios_archive_build }}
+          path: .build/SDK27Artifacts/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Preserve test results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sdk27-test-results
+          path: .build/SDK27Tests.xcresult
+          if-no-files-found: ignore
+          retention-days: 7

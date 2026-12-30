@@ -1,5 +1,11 @@
 # Optional iOS Tips
 
+The App Store candidate keeps `MumlaTipsEnabled` false in the app Info.plist.
+The support entry is hidden for all normal users until products and purchase
+acceptance are configured. DEBUG fixtures can still exercise the sheet. Enable
+the entry in a later build together with the configured products and review
+information; this does not change prices or agreements automatically.
+
 ## Scope
 
 Add Settings > Support Mumla to the containing iOS app. Use StoreKit 2 for

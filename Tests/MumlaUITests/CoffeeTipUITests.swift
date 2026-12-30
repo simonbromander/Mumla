@@ -2,6 +2,19 @@ import XCTest
 
 @MainActor
 final class CoffeeTipUITests: XCTestCase {
+    func testUnconfiguredSupportIsHiddenInNormalApp() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--reset-ui-data", "-AppleLanguages", "(en)"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 10))
+        app.buttons["Settings"].tap()
+        let about = app.buttons["settings.about"]
+        for _ in 0..<4 where !about.isHittable { app.swipeUp() }
+        XCTAssertTrue(about.isHittable)
+        XCTAssertFalse(app.buttons["settings.support"].exists)
+        capture("coffee-unconfigured-hidden", app)
+    }
+
     func testClassicSupportSheetAndSuccessfulTip() {
         let app = launch()
         openSupport(app)
