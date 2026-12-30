@@ -5,7 +5,7 @@
 Add Settings > Support Mumla to the containing iOS app. Use StoreKit 2 for
 three repeatable, consumable tips: a coffee, a fika and a round. A tip never
 unlocks features, starts a subscription or changes recording/transcription.
-Keep Classic/Native styles, System/Light/Dark and Swedish/English. Do not put
+Keep the Classic/Rams style, System/Light/Dark and Swedish/English. Do not put
 commerce in the keyboard, widget or Watch extension. Mac and the website are
 outside this change; no external payment service/account is assumed.
 
@@ -33,14 +33,20 @@ amounts. Missing/offline products get a retry state, not a fake purchase button.
   transactions and failures without blocking the rest of Mumla.
 - Verify and finish successful tips locally. Observe transactions for delayed
   approvals and unfinished tips after relaunch. Never finish an unverified or
-  unrelated transaction, and never retry a purchase automatically.
+  unrelated transaction, and never retry a purchase automatically. A transaction
+  update must not resolve a current request just because it has the same tier.
+- Pending approval blocks new tips only for the current support-sheet
+  presentation. Declined Ask to Buy requests provide no callback. Closing and
+  reopening restores the options with a warning that an earlier request may
+  still complete; it does not assert approval/denial or start a purchase.
+  Unverified transactions remain blocked across reopening.
 - No backend, receipt upload, analytics, purchase history sync, account or
   transcript access. Apple handles payment information. The developer's code
   neither receives nor stores card details. Consumable tips unlock nothing to
   restore; do not offer a misleading Restore button.
 - Test orchestration with an injected client, StoreKit transactions with local
   testing where available, and the actual sheet in compact/large layouts,
-  Classic/Native, light/dark, Swedish/English and accessibility text sizes.
+  Classic, light/dark, Swedish/English and accessibility text sizes.
 - DEBUG-only fixtures must not occur in a Release binary. No live purchase is
   needed for testing. Record any unavailable hardware/sandbox checks honestly.
 
@@ -85,3 +91,16 @@ Do not bypass receipt verification, inject configuration into system containers
 or let this test contact real payment services to work around it. Keep the
 integration test opt-in, run injected-client tests by default, and complete the
 real local/sandbox transaction acceptance before submitting the feature.
+
+## Verification
+
+The final hosted iOS suite runs 40 tests with one explicit StoreKit-integration
+skip and no failures. Sixteen injected-client cases cover offline/missing
+offers, localized prices, restricted/cancelled/failed/unverified purchases,
+concurrent taps, presentation-scoped pending recovery and unrelated/older
+transaction updates. Actual Simulator UI fixtures cover purchase/result states,
+Classic light/dark, Swedish/English, large text and closing/reopening a pending
+request with a warning before a new voluntary choice. No real purchase was made.
+The first local StoreKit integration attempt failed with the documented runtime
+error above; mocks and UI fixtures are not a substitute for that acceptance.
+App Store Connect products, pricing and agreements were not created or changed.

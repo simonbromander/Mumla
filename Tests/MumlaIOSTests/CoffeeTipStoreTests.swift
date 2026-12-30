@@ -74,7 +74,7 @@ final class CoffeeTipStoreTests: XCTestCase {
         XCTAssertEqual(client.purchases, [.fika, .fika])
     }
 
-    func testPendingApprovalBlocksRepeatPurchaseUntilVerifiedUpdate() async {
+    func testPendingApprovalBlocksRepeatPurchaseForCurrentPresentation() async {
         let client = TipClientSpy()
         client.outcome = .pending
         let store = CoffeeTipStore(client: client)
@@ -86,8 +86,66 @@ final class CoffeeTipStoreTests: XCTestCase {
         XCTAssertFalse(store.canPurchase)
         client.observedTip = .round
         await store.observeTransactions()
-        XCTAssertEqual(store.notice, .thanks(.round))
+        XCTAssertEqual(store.notice, .pending)
+        XCTAssertTrue(store.awaitingApproval)
+        XCTAssertFalse(store.canPurchase)
+    }
+
+    func testNoCallbackRecoveryRequiresReopeningSupportAndWarnsBeforeAnotherTip() async {
+        let client = TipClientSpy()
+        client.outcome = .pending
+        let store = CoffeeTipStore(client: client)
+        let presentation = UUID()
+        store.beginPresentation(presentation)
+        await store.load()
+        await store.purchase(.coffee)
+        XCTAssertFalse(store.showsEarlierRequestWarning)
+
+        // A declined request sends no callback. A reload or a task restarting
+        // in the same sheet must not silently recover or begin another charge.
+        await store.load()
+        store.beginPresentation(presentation)
+        XCTAssertEqual(store.notice, .pending)
+        XCTAssertFalse(store.canPurchase)
+        await store.purchase(.fika)
+        XCTAssertEqual(client.purchases, [.coffee])
+
+        // The view supplies a fresh ID only when Support Mumla is reopened.
+        store.beginPresentation(UUID())
+        await store.load()
+        XCTAssertNil(store.notice)
+        XCTAssertFalse(store.awaitingApproval)
         XCTAssertTrue(store.canPurchase)
+        XCTAssertTrue(store.showsEarlierRequestWarning)
+        XCTAssertEqual(client.purchases, [.coffee])
+
+        // A background confirmation does not prove which request completed,
+        // so the warning survives it and a new, explicitly chosen tip.
+        client.observedTip = .coffee
+        await store.observeTransactions()
+        XCTAssertTrue(store.showsEarlierRequestWarning)
+        XCTAssertEqual(client.purchases, [.coffee])
+        client.outcome = .purchased
+        await store.purchase(.fika)
+        XCTAssertEqual(client.purchases, [.coffee, .fika])
+        XCTAssertEqual(store.notice, .thanks(.fika))
+        XCTAssertTrue(store.showsEarlierRequestWarning)
+    }
+
+    func testDifferentTierUpdateDoesNotResolvePendingRequest() async {
+        let client = TipClientSpy()
+        client.outcome = .pending
+        let store = CoffeeTipStore(client: client)
+        await store.load()
+        await store.purchase(.coffee)
+
+        client.observedTip = .fika
+        await store.observeTransactions()
+        XCTAssertEqual(store.notice, .pending)
+        XCTAssertTrue(store.awaitingApproval)
+        XCTAssertFalse(store.canPurchase)
+        await store.purchase(.round)
+        XCTAssertEqual(client.purchases, [.coffee])
     }
 
     func testUnverifiedPurchaseNeverThanksOrAllowsAnotherCharge() async {
@@ -96,6 +154,12 @@ final class CoffeeTipStoreTests: XCTestCase {
         let store = CoffeeTipStore(client: client)
         await store.load()
         await store.purchase(.coffee)
+        XCTAssertEqual(store.notice, .unverified)
+        XCTAssertFalse(store.canPurchase)
+        client.observedTip = .coffee
+        await store.observeTransactions()
+        store.beginPresentation(UUID())
+        await store.load()
         XCTAssertEqual(store.notice, .unverified)
         XCTAssertFalse(store.canPurchase)
         await store.purchase(.coffee)
@@ -129,6 +193,8 @@ final class CoffeeTipStoreTests: XCTestCase {
         let first = Task { await store.purchase(.coffee) }
         await withCheckedContinuation { entered = $0 }
         XCTAssertEqual(store.purchasing, .coffee)
+        store.beginPresentation(UUID())
+        XCTAssertFalse(store.canPurchase)
         await store.purchase(.fika)
         await store.load()
         XCTAssertEqual(client.purchases, [.coffee])
@@ -138,15 +204,65 @@ final class CoffeeTipStoreTests: XCTestCase {
         XCTAssertNil(store.purchasing)
     }
 
-    func testEarlyApprovalDoesNotRegressToPending() async {
+    func testOlderSameTierUpdateDuringNewRequestDoesNotResolveIt() async {
+        let client = TipClientSpy()
+        client.outcome = .pending
+        let store = CoffeeTipStore(client: client)
+        store.beginPresentation(UUID())
+        await store.load()
+        await store.purchase(.coffee)
+        store.beginPresentation(UUID())
+        XCTAssertTrue(store.showsEarlierRequestWarning)
+
+        // This could be the first request completing during the second one.
+        // The tier alone cannot distinguish it from an early approval.
+        client.observedTip = .coffee
+        client.purchaseHandler = { await store.observeTransactions(); return .pending }
+        await store.purchase(.coffee)
+        XCTAssertEqual(store.notice, .pending)
+        XCTAssertTrue(store.awaitingApproval)
+        XCTAssertFalse(store.canPurchase)
+        XCTAssertEqual(client.purchases, [.coffee, .coffee])
+    }
+
+    func testOlderSameTierUpdateCannotHideUnverifiedResult() async {
         let client = TipClientSpy()
         let store = CoffeeTipStore(client: client)
         await store.load()
         client.observedTip = .coffee
-        client.purchaseHandler = { await store.observeTransactions(); return .pending }
+        client.purchaseHandler = {
+            await store.observeTransactions()
+            throw CoffeeTipError.unverified
+        }
         await store.purchase(.coffee)
-        XCTAssertEqual(store.notice, .thanks(.coffee))
+        XCTAssertEqual(store.notice, .unverified)
+        XCTAssertFalse(store.canPurchase)
+        store.beginPresentation(UUID())
+        XCTAssertFalse(store.canPurchase)
+        XCTAssertEqual(client.purchases, [.coffee])
+    }
+
+    func testUpdateDoesNotReplaceFailedAttemptOrRetryIt() async {
+        let client = TipClientSpy()
+        client.purchaseError = URLError(.timedOut)
+        let store = CoffeeTipStore(client: client)
+        await store.load()
+        await store.purchase(.coffee)
+        client.observedTip = .coffee
+        await store.observeTransactions()
+        XCTAssertEqual(store.notice, .failed)
         XCTAssertTrue(store.canPurchase)
+        XCTAssertEqual(client.purchases, [.coffee])
+    }
+
+    func testIdleVerifiedUpdateStillThanksWithoutStartingPurchase() async {
+        let client = TipClientSpy()
+        client.observedTip = .round
+        let store = CoffeeTipStore(client: client)
+        await store.observeTransactions()
+        XCTAssertEqual(store.notice, .thanks(.round))
+        XCTAssertFalse(store.awaitingApproval)
+        XCTAssertTrue(client.purchases.isEmpty)
     }
 }
 
@@ -163,7 +279,7 @@ private final class TipClientSpy: CoffeeTipClient {
     var purchases: [CoffeeTip] = []
     var loadCount = 0
     var observedTip: CoffeeTip?
-    var purchaseHandler: (() async -> CoffeeTipPurchase)?
+    var purchaseHandler: (() async throws -> CoffeeTipPurchase)?
     func offers() async throws -> [CoffeeTipOffer] {
         loadCount += 1
         if let loadError { throw loadError }
@@ -172,7 +288,7 @@ private final class TipClientSpy: CoffeeTipClient {
     func purchase(_ tip: CoffeeTip) async throws -> CoffeeTipPurchase {
         purchases.append(tip)
         if let purchaseError { throw purchaseError }
-        if let purchaseHandler { return await purchaseHandler() }
+        if let purchaseHandler { return try await purchaseHandler() }
         return outcome
     }
     func observe(_ received: @escaping @MainActor (CoffeeTip) -> Void) async {

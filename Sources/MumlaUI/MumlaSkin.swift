@@ -2,19 +2,24 @@ import SwiftUI
 
 public enum MumlaSkin: String, CaseIterable, Identifiable, Sendable {
     case classic, native
+    // Keep the retired raw value decodable for existing preferences and keyboard snapshots.
+    public static let allCases: [MumlaSkin] = [.classic]
     public static let preferenceKey = "mumla.interfaceStyle"
     public var id: String { rawValue }
-    public var title: String {
-        self == .classic ? mText("Klassisk", "Classic") : mText("Inbyggd", "Native")
+    public var title: String { mText("Klassisk", "Classic") }
+    public var fontDesign: Font.Design { .monospaced }
+    public var resolved: MumlaSkin {
+        switch self { case .classic, .native: .classic }
     }
-    public var fontDesign: Font.Design { self == .classic ? .monospaced : .default }
 
     public static func stored(in defaults: UserDefaults = .standard) -> Self {
-        Self(rawValue: defaults.string(forKey: preferenceKey) ?? "") ?? .classic
+        let raw = defaults.string(forKey: preferenceKey)
+        if raw == Self.native.rawValue { defaults.set(Self.classic.rawValue, forKey: preferenceKey) }
+        return (Self(rawValue: raw ?? "") ?? .classic).resolved
     }
 
     public func save(to defaults: UserDefaults = .standard) {
-        defaults.set(rawValue, forKey: Self.preferenceKey)
+        defaults.set(resolved.rawValue, forKey: Self.preferenceKey)
     }
 }
 
@@ -24,10 +29,10 @@ private struct MumlaSkinKey: EnvironmentKey {
 
 public extension EnvironmentValues {
     var mumlaSkin: MumlaSkin {
-        get { self[MumlaSkinKey.self] ?? .classic }
-        set { self[MumlaSkinKey.self] = newValue }
+        get { (self[MumlaSkinKey.self] ?? .classic).resolved }
+        set { self[MumlaSkinKey.self] = newValue.resolved }
     }
-    var mumlaSkinOverride: MumlaSkin? { self[MumlaSkinKey.self] }
+    var mumlaSkinOverride: MumlaSkin? { self[MumlaSkinKey.self]?.resolved }
 }
 
 /// Independent hosting roots also observe the preference, before an environment exists.
@@ -43,7 +48,7 @@ public extension EnvironmentValues {
 /// Semantic colors shared by app windows, sheets, and the keyboard host.
 public struct MumlaPalette {
     public let skin: MumlaSkin
-    public init(skin: MumlaSkin) { self.skin = skin }
+    public init(skin: MumlaSkin) { self.skin = skin.resolved }
     public var background: Color {
         guard skin == .native else { return MumlaStyle.background }
         #if os(macOS)
@@ -90,24 +95,6 @@ public struct MumlaPalette {
     public var socket: Color { skin == .native ? background : MumlaStyle.socket }
     public var meterOff: Color { skin == .native ? secondary.opacity(0.2) : MumlaStyle.meterOff }
     public var activeKey: Color { skin == .native ? accent : MumlaStyle.activeKey }
-}
-
-public struct MumlaSkinPicker: View {
-    @AppStorage(MumlaSkin.preferenceKey) private var rawSkin = MumlaSkin.classic.rawValue
-    public init() {}
-    public var body: some View {
-        Picker(mText("Stil", "Style"), selection: Binding(
-            get: { MumlaSkin(rawValue: rawSkin) ?? .classic }, set: { rawSkin = $0.rawValue }
-        )) {
-            ForEach(MumlaSkin.allCases) { skin in
-                Text(skin.title).tag(skin).accessibilityIdentifier("style.\(skin.rawValue)")
-            }
-        }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .frame(maxWidth: 330)
-        .accessibilityIdentifier("settings.interface-style")
-    }
 }
 
 public extension View {

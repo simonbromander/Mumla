@@ -10,6 +10,18 @@ final class SkinTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         XCTAssertEqual(MumlaSkin.stored(in: defaults), .classic)
+        defaults.set("native", forKey: MumlaSkin.preferenceKey)
+        defaults.set("dark", forKey: MumlaAppearance.preferenceKey)
+        defaults.set(false, forKey: "mumla.hapticsEnabled")
+        XCTAssertEqual(MumlaSkin.stored(in: defaults), .classic)
+        XCTAssertEqual(defaults.string(forKey: MumlaSkin.preferenceKey), "classic")
+        XCTAssertEqual(MumlaAppearance.stored(in: defaults), .dark)
+        XCTAssertFalse(defaults.bool(forKey: "mumla.hapticsEnabled"))
+        XCTAssertEqual(MumlaSkin.allCases, [.classic])
+        XCTAssertEqual(MumlaPalette(skin: .native).skin, .classic)
+        var environment = EnvironmentValues()
+        environment.mumlaSkin = .native
+        XCTAssertEqual(environment.mumlaSkin, .classic)
         defaults.set("unknown", forKey: MumlaSkin.preferenceKey)
         XCTAssertEqual(MumlaSkin.stored(in: defaults), .classic)
         for style in MumlaSkin.allCases {
@@ -22,7 +34,7 @@ final class SkinTests: XCTestCase {
         }
     }
 
-    func testSharedControlsRenderAtCompactWidthInBothStyles() throws {
+    func testSharedControlsRenderAtCompactWidthInBothAppearances() throws {
         for style in MumlaSkin.allCases {
             for scheme in [ColorScheme.light, .dark] {
                 let view = VStack {

@@ -6,6 +6,7 @@ struct CoffeeTipView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
     @ObservedObject var store: CoffeeTipStore
+    @State private var presentationID = UUID()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -18,6 +19,13 @@ struct CoffeeTipView: View {
                     Text(mText("Mumla är gratis och öppen källkod. Tack för att du stöttar utvecklingen.",
                                "Mumla is free and open source. Thank you for supporting its development."))
                         .foregroundStyle(palette.secondary)
+                    if store.showsEarlierRequestWarning {
+                        Label(mText("En tidigare köpbegäran kan fortfarande slutföras. Kontrollera dina köp hos Apple innan du väljer ett nytt frivilligt stödköp.",
+                                    "An earlier request may still complete. Check your purchases with Apple before choosing another voluntary tip."),
+                              systemImage: "exclamationmark.triangle")
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("support.earlier-request-warning")
+                    }
                     VStack(spacing: 12) {
                         if store.isLoading && store.offers.isEmpty {
                             ProgressView(mText("Hämtar priser…", "Loading prices…"))
@@ -44,6 +52,12 @@ struct CoffeeTipView: View {
                         Label(noticeText(notice), systemImage: noticeSymbol(notice))
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityIdentifier("support.notice")
+                        if notice == .pending {
+                            Button { dismiss() } label: {
+                                Label(mText("Stäng Stöd Mumla", "Close Support Mumla"), systemImage: "xmark")
+                                    .frame(maxWidth: .infinity, minHeight: 44).padding(8)
+                            }.buttonStyle(MumlaKeyStyle()).accessibilityIdentifier("support.close-pending")
+                        }
                     }
                     Divider()
                     Text(mText("Frivilligt engångsstöd via Apple. Ingen prenumeration och inga funktioner låses upp.",
@@ -55,7 +69,10 @@ struct CoffeeTipView: View {
         .background { MumlaBackdrop() }
         .foregroundStyle(palette.ink).tint(palette.accent).mumlaFont(.body)
         .mumlaAppearance().presentationBackground(palette.background)
-        .task { await store.load() }
+        .task {
+            store.beginPresentation(presentationID)
+            await store.load()
+        }
         .onChange(of: store.notice) { _, notice in
             if case .some(.thanks) = notice { MumlaFeedback.success() }
         }
@@ -96,7 +113,8 @@ struct CoffeeTipView: View {
     private func noticeText(_ notice: CoffeeTipStore.Notice) -> String {
         switch notice {
         case .thanks: mText("Tack för kaffet och för ditt stöd!", "Thank you for the coffee and your support!")
-        case .pending: mText("Köpet väntar på godkännande. Du kan fortsätta använda Mumla.", "Your purchase is awaiting approval. You can keep using Mumla.")
+        case .pending: mText("Apple har rapporterat att köpet väntar på godkännande. Mumla får inget besked om det nekas. Stäng och öppna Stöd Mumla igen för ett nytt stödköp; den tidigare begäran kan fortfarande slutföras.",
+                            "Apple reported your purchase as awaiting approval. Declines aren't reported to Mumla. Close and reopen Support Mumla to choose another tip; the earlier request may still complete.")
         case .failed: mText("Köpet kunde inte slutföras. Försök igen när det passar.", "The purchase couldn't be completed. Try again when you're ready.")
         case .unverified: mText("Köpet kunde inte verifieras. Kontrollera köpet hos Apple innan du försöker igen.", "The purchase couldn't be verified. Check your purchase with Apple before trying again.")
         }

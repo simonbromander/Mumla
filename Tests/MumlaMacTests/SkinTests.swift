@@ -10,7 +10,7 @@ final class SkinTests: XCTestCase {
             XCTAssertEqual(MumlaSkin.stored(in: defaults), .classic)
             defaults.set("future-skin", forKey: MumlaSkin.preferenceKey)
             XCTAssertEqual(MumlaSkin.stored(in: defaults), .classic)
-            XCTAssertEqual(MumlaSkin.allCases.map(\.rawValue), ["classic", "native"])
+            XCTAssertEqual(MumlaSkin.allCases.map(\.rawValue), ["classic"])
         }
     }
 
@@ -32,7 +32,7 @@ final class SkinTests: XCTestCase {
         }
     }
 
-    func testBothStylesRenderInBothAppearancesAndHighContrast() throws {
+    func testClassicRendersInBothAppearancesAndHighContrast() throws {
         _ = NSApplication.shared
         for style in MumlaSkin.allCases {
             for scheme in [ColorScheme.light, .dark] {
@@ -69,6 +69,25 @@ final class SkinTests: XCTestCase {
                     XCTAssertGreaterThan(try XCTUnwrap(bitmap.colorAt(x: 8, y: 8)).alphaComponent, 0.98)
                 }
             }
+        }
+    }
+
+    func testRetiredNativePreferenceAndOverridesResolveToClassic() throws {
+        try withDefaults { defaults in
+            defaults.set("native", forKey: MumlaSkin.preferenceKey)
+            defaults.set("dark", forKey: MumlaAppearance.preferenceKey)
+            defaults.set("keep", forKey: "unrelated-setting")
+            XCTAssertEqual(MumlaSkin.stored(in: defaults), .classic)
+            XCTAssertEqual(defaults.string(forKey: MumlaSkin.preferenceKey), "classic")
+            XCTAssertEqual(MumlaAppearance.stored(in: defaults), .dark)
+            XCTAssertEqual(defaults.string(forKey: "unrelated-setting"), "keep")
+            MumlaSkin.native.save(to: defaults)
+            XCTAssertEqual(defaults.string(forKey: MumlaSkin.preferenceKey), "classic")
+            XCTAssertEqual(MumlaPalette(skin: .native).skin, .classic)
+            var environment = EnvironmentValues()
+            environment.mumlaSkin = .native
+            XCTAssertEqual(environment.mumlaSkin, .classic)
+            XCTAssertEqual(environment.mumlaSkinOverride, .classic)
         }
     }
 

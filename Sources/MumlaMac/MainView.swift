@@ -509,9 +509,6 @@ struct MainView: View {
                 }
                 if let airPods { AirPodsSettingsSection(airPods: airPods) }
                 settingsHeader(mText("Visning", "Display"))
-                settingRow(mText("Stil", "Style"), symbol: "paintpalette") {
-                    MumlaSkinPicker()
-                }
                 settingRow(mText("Utseende", "Appearance"), symbol: "circle.lefthalf.filled") {
                     MumlaAppearancePicker()
                 }

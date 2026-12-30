@@ -1,5 +1,10 @@
 # Native and Classic Interface Styles
 
+**Historical implementation record.** Native has since been retired at the
+user's request. Mumla now exposes Classic/Rams only, with System/Light/Dark
+appearance retained. Existing Native choices and keyboard snapshots resolve to
+Classic. See [the current style decision](classic-only-style.md).
+
 ## Scope
 
 Offer two independent preferences on macOS and iOS:

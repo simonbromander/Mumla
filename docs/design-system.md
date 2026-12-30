@@ -1,12 +1,9 @@
 # Mumla Recorder Design
 
-Mumla now offers **Classic** and **Native** styles in Settings, independently of
-System / Light / Dark appearance. Classic remains the default and retains the
-recorder design below. Native uses platform navigation, system typography,
-standard switches, neutral reading surfaces, and glass chrome on macOS/iOS 26+.
-Older systems use standard bordered controls and materials. Both styles keep
-recording behavior, history, and the minimal dictation overlay unchanged.
-See [interface styles](native-classic-skins.md) for scope and validation.
+Mumla uses one **Classic/Rams** style across Mac, iPhone and the keyboard.
+System / Light / Dark appearance remains available. The retired Native setting
+automatically resolves to Classic without changing appearance, recording,
+history or the minimal dictation overlay. See [the Classic-only decision](classic-only-style.md).
 
 The September 28 direction supersedes Liquid Glass. Mumla is a quiet digital
 recorder: graphite housing, a recessed sage LCD, mechanical transport keys, and

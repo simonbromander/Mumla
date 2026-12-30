@@ -100,13 +100,13 @@ private struct MumlaAppearanceModifier: ViewModifier {
     @AppStorage(MumlaAppearance.preferenceKey) private var rawAppearance = MumlaAppearance.system.rawValue
     @AppStorage(MumlaSkin.preferenceKey) private var rawSkin = MumlaSkin.classic.rawValue
     private var appearance: MumlaAppearance { MumlaAppearance(rawValue: rawAppearance) ?? .system }
-    private var skin: MumlaSkin { inheritedSkin ?? MumlaSkin(rawValue: rawSkin) ?? .classic }
+    private var skin: MumlaSkin { (inheritedSkin ?? MumlaSkin(rawValue: rawSkin) ?? .classic).resolved }
     func body(content: Content) -> some View {
         content.preferredColorScheme(appearance.colorScheme)
             .environment(\.mumlaSkin, skin)
             .fontDesign(skin.fontDesign)
             .foregroundStyle(MumlaPalette(skin: skin).ink)
-            .onAppear { appearance.applyNativeAppearance() }
+            .onAppear { _ = MumlaSkin.stored(); appearance.applyNativeAppearance() }
             .onChange(of: rawAppearance) { _, _ in appearance.applyNativeAppearance() }
     }
 }

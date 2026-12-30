@@ -42,13 +42,27 @@ final class CoffeeTipStore: ObservableObject {
     @Published private(set) var purchasing: CoffeeTip?
     @Published private(set) var notice: Notice?
     @Published private(set) var awaitingApproval = false
+    @Published private(set) var earlierRequestMayComplete = false
     private let client: any CoffeeTipClient
     private var observing = false
+    private var presentationID: UUID?
 
     var paymentsAllowed: Bool { client.paymentsAllowed }
     var canPurchase: Bool { paymentsAllowed && !isLoading && purchasing == nil && !awaitingApproval }
+    var showsEarlierRequestWarning: Bool { earlierRequestMayComplete && !awaitingApproval }
 
     init(client: any CoffeeTipClient = StoreKitCoffeeTipClient()) { self.client = client }
+
+    func beginPresentation(_ id: UUID) {
+        guard presentationID != id else { return }
+        presentationID = id
+        // Reopening permits a new voluntary choice, not a claim that Apple
+        // resolved the earlier request. Unverified purchases stay blocked.
+        if purchasing == nil, notice == .pending {
+            awaitingApproval = false
+            notice = nil
+        }
+    }
 
     func load() async {
         guard !isLoading, purchasing == nil else { return }
@@ -81,21 +95,17 @@ final class CoffeeTipStore: ObservableObject {
             case .cancelled:
                 break
             case .pending:
-                // Approval may arrive while the purchase call is still returning.
-                if notice != .thanks(tip) {
-                    awaitingApproval = true
-                    notice = .pending
-                }
+                awaitingApproval = true
+                earlierRequestMayComplete = true
+                notice = .pending
             }
         } catch is CancellationError {
             return
         } catch CoffeeTipError.unverified {
-            if notice != .thanks(tip) {
-                awaitingApproval = true
-                notice = .unverified
-            }
+            awaitingApproval = true
+            notice = .unverified
         } catch {
-            if notice != .thanks(tip) { notice = .failed }
+            notice = .failed
         }
     }
 
@@ -104,8 +114,10 @@ final class CoffeeTipStore: ObservableObject {
         observing = true
         defer { observing = false }
         await client.observe { [weak self] tip in
-            self?.awaitingApproval = false
-            self?.notice = .thanks(tip)
+            // Updates have no identity tying them to our purchase attempt,
+            // including updates for the same tier. Only acknowledge idle tips.
+            guard let self, self.purchasing == nil, !self.awaitingApproval, self.notice == nil else { return }
+            self.notice = .thanks(tip)
         }
     }
 

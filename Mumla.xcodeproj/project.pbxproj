@@ -999,17 +999,17 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				C8A7C6C1CFBEB957E9A70E84 /* Mumla */,
-				F0BC92DF48E9B30C71E5BECC /* MumlaIOSTests */,
-				8E7A10A7CA10C460A1FF55C0 /* MumlaKeyboard */,
-				45A5202F9C883FE1B67273FE /* MumlaMac */,
-				CFCEC58692639870835ABD2F /* MumlaMacDirect */,
 				C9A6132E738F2F2CD72BA9D1 /* MumlaMacUITestHost */,
 				82743C2A18831A11CA481983 /* MumlaMacUITests */,
-				437EA56A822C97529DC23F62 /* MumlaUITests */,
-				2741029182756B6D80674DFD /* MumlaWatch */,
 				486443F807FE7C15FCFA5FEA /* MumlaWatchTests */,
+				2741029182756B6D80674DFD /* MumlaWatch */,
+				8E7A10A7CA10C460A1FF55C0 /* MumlaKeyboard */,
 				C7C4FD593979683E8896F3EC /* MumlaWidgets */,
+				437EA56A822C97529DC23F62 /* MumlaUITests */,
+				F0BC92DF48E9B30C71E5BECC /* MumlaIOSTests */,
+				45A5202F9C883FE1B67273FE /* MumlaMac */,
+				CFCEC58692639870835ABD2F /* MumlaMacDirect */,
+				C8A7C6C1CFBEB957E9A70E84 /* Mumla */,
 			);
 		};
 /* End PBXProject section */

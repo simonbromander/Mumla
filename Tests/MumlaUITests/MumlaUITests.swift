@@ -12,56 +12,52 @@ private let mumlaKeyboardMarker = dictationOnlyKeyboard ? "keyboard.return" : "k
 
 @MainActor
 final class MumlaUITests: XCTestCase {
-    func testNativeStylePersistsWithoutChangingAppearanceOrHistory() {
+    func testRetiredNativePreferenceKeepsClassicAppearanceAndHistory() {
         let app = XCUIApplication()
-        app.launchArguments = ["--ui-testing", "--reset-ui-data", "--reset-ui-style", "--seed-transcript", "-AppleLanguages", "(en)"]
+        app.launchArguments = ["--ui-testing", "--reset-ui-data", "--seed-transcript", "-mumla.interfaceStyle", "native", "-AppleLanguages", "(en)"]
         app.launch()
         app.buttons["Settings"].tap()
         app.buttons["appearance.dark"].tap()
         let styles = app.segmentedControls["settings.interface-style"]
-        XCTAssertTrue(styles.waitForExistence(timeout: 5))
-        styles.buttons["Native"].tap()
-        let appearance = app.segmentedControls["settings.appearance"]
-        XCTAssertTrue(appearance.waitForExistence(timeout: 5))
-        XCTAssertTrue(appearance.buttons["Dark"].isSelected)
-        capture("80-native-settings-dark", app: app)
+        XCTAssertFalse(styles.exists)
+        XCTAssertTrue(app.buttons["appearance.dark"].isSelected)
+        capture("80-classic-migration-settings-dark", app: app)
         app.buttons["Done"].tap()
-        XCTAssertTrue(app.tabBars.buttons["History"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["tab.history"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.tabBars.firstMatch.exists)
         XCTAssertFalse(app.scrollViews.firstMatch.exists)
-        capture("81-native-recorder-dark", app: app)
-        app.tabBars.buttons["History"].tap()
+        capture("81-classic-migration-recorder-dark", app: app)
+        app.buttons["tab.history"].tap()
         XCTAssertTrue(app.buttons["history.transcript"].firstMatch.waitForExistence(timeout: 5))
-        capture("82-native-history", app: app)
+        capture("82-classic-migration-history", app: app)
         app.terminate()
         app.launchArguments = ["--ui-testing", "-AppleLanguages", "(en)"]
         app.launch()
-        XCTAssertTrue(app.tabBars.buttons["History"].waitForExistence(timeout: 5))
-        app.buttons["settings.open"].tap()
-        XCTAssertTrue(appearance.waitForExistence(timeout: 5))
-        XCTAssertTrue(appearance.buttons["Dark"].isSelected)
-        styles.buttons["Classic"].tap()
+        XCTAssertTrue(app.buttons["tab.history"].waitForExistence(timeout: 5))
+        app.buttons["Settings"].tap()
+        XCTAssertFalse(styles.exists)
         XCTAssertTrue(app.buttons["appearance.dark"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["appearance.dark"].isSelected)
         app.buttons["appearance.system"].tap()
     }
 
-    func testNativeRecorderUsesSystemTabsAndFitsInLightMode() {
+    func testRetiredNativeRecorderUsesStereoTabsAndFitsInLightMode() {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing", "--reset-ui-data", "--seed-transcript", "-mumla.interfaceStyle", "native", "-mumla.appearance", "light", "-AppleLanguages", "(en)"]
         app.launch()
-        let tabs = app.tabBars.firstMatch
-        XCTAssertTrue(tabs.waitForExistence(timeout: 10))
-        XCTAssertEqual(tabs.buttons.count, 4)
+        let dictateTab = app.buttons["tab.dictate"]
+        XCTAssertTrue(dictateTab.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.tabBars.firstMatch.exists)
         let record = app.buttons["recorder.record"].firstMatch
         XCTAssertTrue(record.isHittable)
-        XCTAssertLessThanOrEqual(record.frame.maxY, tabs.frame.minY)
+        XCTAssertLessThanOrEqual(record.frame.maxY, dictateTab.frame.minY)
         XCTAssertFalse(app.scrollViews.firstMatch.exists)
-        capture("83-native-recorder-light", app: app)
-        tabs.buttons["Dictionary"].tap()
-        capture("84-native-dictionary-light", app: app)
+        capture("83-classic-migration-recorder-light", app: app)
+        app.buttons["tab.dictionary"].tap()
+        capture("84-classic-migration-dictionary-light", app: app)
     }
 
-    func testNativeRecorderFitsAtAccessibilityTextSize() {
+    func testRetiredNativeRecorderFitsAtAccessibilityTextSize() {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing", "--reset-ui-data", "--seed-transcript", "--model-ready-fixture", "-mumla.interfaceStyle", "native", "-mumla.appearance", "light", "-AppleLanguages", "(en)", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         app.launch()
@@ -71,12 +67,12 @@ final class MumlaUITests: XCTestCase {
         let preview = app.staticTexts["latestTranscript.preview"]
         XCTAssertTrue(preview.isHittable)
         XCTAssertLessThanOrEqual(record.frame.maxY, preview.frame.minY)
-        XCTAssertLessThanOrEqual(preview.frame.maxY, app.tabBars.firstMatch.frame.minY)
+        XCTAssertLessThanOrEqual(preview.frame.maxY, app.buttons["tab.dictate"].frame.minY)
         let copy = app.buttons["latestTranscript.copy"]
         XCTAssertTrue(copy.isHittable)
-        XCTAssertLessThanOrEqual(copy.frame.maxY, app.tabBars.firstMatch.frame.minY)
+        XCTAssertLessThanOrEqual(copy.frame.maxY, app.buttons["tab.dictate"].frame.minY)
         XCTAssertFalse(app.scrollViews.firstMatch.exists)
-        capture("85-native-recorder-accessibility", app: app)
+        capture("85-classic-migration-recorder-accessibility", app: app)
     }
 
     func testVoiceNotesEmptyState() {

@@ -40,6 +40,12 @@ final class CoffeeTipUITests: XCTestCase {
         XCTAssertFalse(app.buttons["support.tip.coffee"].isEnabled)
         XCTAssertTrue(app.buttons["support.close"].isEnabled)
         capture("coffee-pending", app)
+        app.buttons["support.close"].tap()
+        app.buttons["settings.support"].tap()
+        XCTAssertTrue(app.staticTexts["support.earlier-request-warning"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["support.tip.coffee"].isEnabled)
+        XCTAssertFalse(app.staticTexts["support.notice"].exists)
+        capture("coffee-reopened-pending-warning", app)
         app.terminate()
         let restricted = launch(extra: ["--coffee-tips-restricted"])
         openSupport(restricted)
@@ -65,7 +71,7 @@ final class CoffeeTipUITests: XCTestCase {
         capture("coffee-failed", failed)
     }
 
-    func testNativeDarkSwedishAndAccessibilityLayout() {
+    func testLegacyNativePreferenceShowsClassicAtAccessibilityTextSize() {
         let app = launch(extra: ["-mumla.interfaceStyle", "native", "-mumla.appearance", "dark",
                                 "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"], language: "sv")
         openSupport(app)
@@ -75,14 +81,14 @@ final class CoffeeTipUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(coffee.frame.height, 44)
         XCTAssertLessThanOrEqual(coffee.frame.maxX, app.frame.maxX)
         XCTAssertTrue(app.buttons["support.close"].isHittable)
-        capture("coffee-native-dark-accessibility-top", app)
+        capture("coffee-classic-migration-accessibility-top", app)
         app.scrollViews.firstMatch.swipeUp()
         XCTAssertTrue(app.buttons["support.tip.round"].isHittable)
-        capture("coffee-native-dark-swedish-accessibility", app)
+        capture("coffee-classic-migration-swedish-accessibility", app)
     }
 
-    func testClassicDarkAndNativeLightSupportLayouts() {
-        for (skin, appearance, language) in [("classic", "dark", "sv"), ("native", "light", "en")] {
+    func testClassicDarkAndLightSupportLayouts() {
+        for (skin, appearance, language) in [("classic", "dark", "sv"), ("classic", "light", "en")] {
             let app = launch(extra: ["-mumla.interfaceStyle", skin, "-mumla.appearance", appearance], language: language)
             openSupport(app)
             let coffee = app.buttons["support.tip.coffee"]
