@@ -1,6 +1,10 @@
 name: SDK 27 iOS candidate
 
 on:
+  # Bootstrap this unsigned-only workflow before it reaches the default branch.
+  push:
+    branches: [codex/sdk27-appstore]
+    paths: [.github/workflows/ios-sdk27-candidate.yml]
   workflow_dispatch:
     inputs:
       build_number:
@@ -10,6 +14,9 @@ on:
 
 permissions:
   contents: read
+
+env:
+  CANDIDATE_BUILD_NUMBER: ${{ inputs.build_number || '42' }}
 
 concurrency:
   group: sdk27-candidate-${{ github.ref }}
@@ -28,7 +35,7 @@ jobs:
           persist-credentials: false
       - name: Validate request and toolchain
         env:
-          REQUESTED_BUILD: ${{ inputs.build_number }}
+          REQUESTED_BUILD: ${{ env.CANDIDATE_BUILD_NUMBER }}
           REQUEST_ACTOR: ${{ github.actor }}
           REPOSITORY_OWNER: ${{ github.repository_owner }}
         run: |
@@ -47,14 +54,14 @@ jobs:
         run: /usr/bin/ruby -e 'Dir.glob("fastlane/tests/*_test.rb").sort.each { |path| require File.expand_path(path) }'
       - name: Archive unsigned iOS candidate without booting a Simulator
         env:
-          IOS_ARCHIVE_BUILD: ${{ inputs.build_number }}
+          IOS_ARCHIVE_BUILD: ${{ env.CANDIDATE_BUILD_NUMBER }}
           RELEASE_ACTOR: ${{ github.actor }}
           RELEASE_OWNER: ${{ github.repository_owner }}
         run: bash scripts/ci_ios_sdk27.sh archive
       - name: Preserve unsigned archive and source manifest
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ios-sdk27-unsigned-${{ inputs.build_number }}
+          name: ios-sdk27-unsigned-${{ env.CANDIDATE_BUILD_NUMBER }}
           path: .build/SDK27Artifacts/
           retention-days: 7
 
