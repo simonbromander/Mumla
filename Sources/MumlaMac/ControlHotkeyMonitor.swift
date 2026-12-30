@@ -16,11 +16,17 @@ enum HotkeyGestureStage: String {
 
 @MainActor
 final class ControlHotkeyMonitor {
+    /// The trigger went down alone: start recording now, before the hold is confirmed.
+    var onPrepare: (() -> Void)?
+    /// The early press was a tap or a shortcut: throw the early recording away.
+    var onDiscard: (() -> Void)?
     var onHoldStarted: (() -> Void)?
     var onHoldEnded: (() -> Void)?
     var onTap: (() -> Void)?
     var onDoubleTap: (() -> Void)?
     var onCancel: (() -> Void)?
+    /// Shift is held with the trigger key: the dictation edits the selected text (Command Mode).
+    var onCommandModifier: (() -> Void)?
     /// The trigger key was pressed while Secure Input blocks the hotkey.
     var onSecureInputBlocked: (() -> Void)?
     var onStatusChanged: ((HotkeyMonitorStatus) -> Void)?
@@ -141,8 +147,8 @@ final class ControlHotkeyMonitor {
         }
         if type == .keyDown, event.getIntegerValueField(.keyboardEventKeycode) == 53 {
             holdTimer?.invalidate()
-            _ = gesture.reset()
-            _ = mouseGesture.reset()
+            dispatch(gesture.reset().filter { $0 == .discard })
+            dispatch(mouseGesture.reset().filter { $0 == .discard })
             onCancel?()
             return
         }
@@ -157,14 +163,20 @@ final class ControlHotkeyMonitor {
         let flags = event.flags
         let (isTriggerEvent, down, allowed) = trigger(of: event)
         let modifiers: CGEventFlags = [.maskControl, .maskCommand, .maskAlternate, .maskShift, .maskSecondaryFn]
-        let alone = flags.rawValue & modifiers.rawValue & ~allowed.rawValue == 0
+        let extra = flags.rawValue & modifiers.rawValue & ~allowed.rawValue
+        let alone = extra == 0
+        // Shift with the trigger key starts Command Mode, in either order of pressing.
+        let withShift = extra == CGEventFlags.maskShift.rawValue
         let now = now()
         if isTriggerEvent, down, !gesture.isPressed {
             setGestureStage(.pressed)
-            dispatch(gesture.press(at: now, eligible: alone && !mouseGesture.isPressed))
+            dispatch(gesture.press(at: now, eligible: (alone || withShift) && !mouseGesture.isPressed))
+            if withShift, gesture.isEligiblePress { onCommandModifier?() }
         } else if isTriggerEvent, !down {
             setGestureStage(.released)
             dispatch(gesture.release(at: now))
+        } else if withShift, gesture.isEligiblePress {
+            onCommandModifier?()
         } else if !alone {
             dispatch(gesture.interrupt())
         }
@@ -191,8 +203,9 @@ final class ControlHotkeyMonitor {
             let actions = mouseGesture.release(at: now)
             if actions.contains(.endHold) {
                 dispatch(actions)
-            } else if now - middlePressedAt < DictationHotkeyGesture.holdThreshold {
-                source.replayMiddleClick()
+            } else {
+                dispatch(actions.filter { $0 == .discard })
+                if now - middlePressedAt < DictationHotkeyGesture.holdThreshold { source.replayMiddleClick() }
             }
             _ = mouseGesture.reset()
         }
@@ -284,6 +297,8 @@ final class ControlHotkeyMonitor {
     private func dispatch(_ actions: [DictationHotkeyGesture.Action]) {
         for action in actions {
             switch action {
+            case .prepare: onPrepare?()
+            case .discard: onDiscard?()
             case .startHold: setGestureStage(.holdStarted); onHoldStarted?()
             case .endHold: onHoldEnded?()
             case .tap: onTap?()

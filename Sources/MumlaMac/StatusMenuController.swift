@@ -9,17 +9,20 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     private let statusItem: NSStatusItem
     private let coordinator: AppCoordinator
     private let updater: MacUpdateController
+    private let airPodsMenu: AirPodsMenu?
     private var cancellables: Set<AnyCancellable> = []
     private var menuTarget: FocusedTextTargetSnapshot?
     private let captureTarget: @MainActor () -> FocusedTextTargetSnapshot?
 
     init(coordinator: AppCoordinator, updater: MacUpdateController, statusItem: NSStatusItem? = nil,
+         airPodsMenu: AirPodsMenu? = nil,
          captureTarget: @escaping @MainActor () -> FocusedTextTargetSnapshot? = {
              guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier else { return nil }
              return FocusedTextTargetInspector.captureEditableTarget(processID: pid)
          }) {
         self.coordinator = coordinator
         self.updater = updater
+        self.airPodsMenu = airPodsMenu
         self.statusItem = statusItem ?? NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         self.captureTarget = captureTarget
         super.init()
@@ -64,6 +67,10 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
             .sink { [weak self] _ in self?.rebuildMenu() }
             .store(in: &cancellables)
         coordinator.$hotkeyMonitorStatus
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.rebuildMenu() }
+            .store(in: &cancellables)
+        airPodsMenu?.airPods.objectWillChange
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.rebuildMenu() }
             .store(in: &cancellables)
@@ -148,6 +155,19 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         languageItem.submenu = languageMenu
         menu.addItem(languageItem)
 
+        let modeMenu = NSMenu()
+        for style in DictationStyle.allCases {
+            let item = menuItem(style.title, action: #selector(selectDictationStyle(_:)))
+            item.representedObject = style.rawValue
+            item.image = NSImage(systemSymbolName: style.symbol, accessibilityDescription: nil)
+            item.toolTip = style.explanation
+            item.state = coordinator.settings.dictationStyle == style ? .on : .off
+            modeMenu.addItem(item)
+        }
+        let modeItem = NSMenuItem(title: mText("Standardläge", "Default Mode"), action: nil, keyEquivalent: "")
+        modeItem.submenu = modeMenu
+        menu.addItem(modeItem)
+
         let microphoneMenu = NSMenu()
         microphoneMenu.autoenablesItems = false
         let pinned = coordinator.settings.pinnedInputDevice
@@ -170,6 +190,9 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         let microphoneItem = NSMenuItem(title: mText("Mikrofon", "Microphone"), action: nil, keyEquivalent: "")
         microphoneItem.submenu = microphoneMenu
         menu.addItem(microphoneItem)
+        if let airPodsMenu {
+            menu.addItem(airPodsMenu.makeItem())
+        }
 
         let appearanceMenu = NSMenu()
         for appearance in MumlaAppearance.allCases {
@@ -252,6 +275,11 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
             let mode = LanguageMode(rawValue: rawValue)
         else { return }
         coordinator.setLanguageMode(mode)
+    }
+
+    @objc private func selectDictationStyle(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let style = DictationStyle(rawValue: raw) else { return }
+        coordinator.setDictationStyle(style)
     }
 
     @objc private func selectMicrophone(_ sender: NSMenuItem) {

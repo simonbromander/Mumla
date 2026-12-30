@@ -3,6 +3,105 @@
 Status: experimental internal beta; physical-iPhone acceptance is pending.
 The App Group is assigned to the app and both extensions. Updated 2026-10-07.
 
+## Dictation From The Keyboard: 2026-12-09
+
+Question: can Mumla dictate from the keyboard without a switch to the Mumla
+app, as Raycast's iOS keyboard does since version 1.5.5 (2026-11-19)?
+
+- Apple's documentation still lists no microphone access for custom keyboards
+  and gives no key or entitlement that grants it. Developers report that
+  `AVAudioSession` activation fails in keyboard extensions (561015905, 561145187).
+- Raycast and Wispr Flow now record "in the keyboard". Public write-ups
+  (KeyboardKit, the `ios-keyboard-dictation` sample) describe the method: a
+  hidden 1 x 1 pt `WKWebView` calls `getUserMedia`, so WebKit's own processes
+  hold the microphone. This uses public API but is an undocumented workaround.
+  Both apps keep the app-session route as a fallback. Raycast's own code was
+  not inspected; that it uses this method is the authors' claim.
+- iOS 26.4 removed host bundle id detection, so an automatic return to the
+  previous app after an app hop is no longer reliable.
+
+Decision for Mumla: keep the containing-app session. Reasons:
+
+1. The Swedish Pianissimo model is 656 MB. Keyboard extensions have a memory
+   limit of about 60-70 MB (reported, not measured here), so Pianissimo cannot
+   run in the keyboard. In-keyboard capture would need Apple's recognizer,
+   which is not evaluated for Swedish and must be forced on-device.
+2. The hidden web view conflicts with this plan's rule against invisible
+   tricks and adds App Review risk under guideline 4.4.1.
+3. Opening Mumla from the keyboard is also against guideline 4.4.1.
+
+Update after the TestFlight-only decision below: reasons 2 and 3 no longer block
+internal builds. Reason 1 still blocks Pianissimo inside the keyboard.
+
+Open Mumla from the keyboard (owner decision, 2026-12-09): with Full Access and
+no live session, the large key reads "Open Mumla to start". A tap opens
+`mumla://keyboard/start`, which arms the session through the existing
+foreground-only start path and its model gate. The keyboard reaches
+`openURL:options:completionHandler:` through the responder chain, because
+`UIApplication.open` is unavailable to extensions at compile time. This
+replaces the earlier rule against responder-chain app hops, for internal
+TestFlight builds only. iOS 26.4 hides the host app, so the user goes back with
+the system ◀ link in the top-left corner; the setup sheet says so. If Mumla
+cannot be opened, the keyboard shows the written steps. Without Full Access the
+key shows the Full Access steps, as before.
+
+The keyboard therefore makes the session state obvious: the large record key
+says "Start a session in Mumla" or "Turn on Full Access" until dictation can
+start, and the help lists the two steps. An in-keyboard engine with Apple's
+on-device recognizer stays an owner decision (accuracy and review risk).
+
+Sources: https://www.raycast.com/changelog/ios/1-5-5,
+https://manual.raycast.com/ai/dictation,
+https://docs.wisprflow.ai/articles/6269634092-adapting-to-ios-26-4,
+https://danielsaidi.com/blog/2026/11/24/some-thoughts-following-the-last-crazy-weekend-of-custom-keyboards,
+https://github.com/stephancill/ios-keyboard-dictation,
+https://developer.apple.com/documentation/uikit/configuring-open-access-for-a-custom-keyboard,
+https://developer.apple.com/forums/thread/709107,
+https://developer.apple.com/app-store/review/guidelines/#extensions
+
+Surface update: the status display spans the full width. Below it, one large
+record key carries an icon and a plain-language label for each state. Cancel or
+end session sits beside it. The bottom row holds return, and the globe only
+where iOS does not show its own globe below the keyboard
+(`needsInputModeSwitchKey`, false on Face ID iPhones). The row is visible in
+every state, also while the help is open.
+
+Owner decisions, 2026-12-09: the keyboard ships to internal TestFlight only, so
+App Store guideline 4.4.1 does not apply. Space and delete are removed; the owner
+types with Apple's keyboard. `KeyboardDictationSpacing` adds a leading space to
+a dictated result when the text before the cursor does not end with a space,
+a line break or an opening bracket, and the result does not start with closing
+punctuation. Unknown context (`documentContextBeforeInput == nil`) adds nothing.
+
+## Dictation-Only Surface: 2026-12-04
+
+The shipped keyboard extension is dictation-only. The letter, number and symbol
+rows, shift, layout switch, suggestion strip, typing language and autocorrect
+controls are hidden. What remains: the LCD status and meter, a larger record key,
+cancel/end session, the result preview with insert/keep, and one input row with
+next keyboard (globe) and return. (Space and delete were removed on 2026-12-09.)
+
+- `MumlaKeyboardView(dictationOnly:)` defaults to `false`; the typing code is kept.
+- The extension sets it through the `MUMLA_DICTATION_ONLY_KEYBOARD` compilation
+  condition in `project.yml` (also set for `MumlaUITests`). Removing the flag from
+  both targets and regenerating the project restores the full keyboard.
+- In dictation-only mode return inserts literally through
+  `UITextDocumentProxy`; autocorrect never rewrites dictated text, and the
+  supplementary lexicon is not loaded.
+- Keyboard height drops to 226/270 pt portrait and 180/224 pt landscape; the
+  activation help text scales down instead of pushing the globe out of view.
+- Recording, model and App Group contract are unchanged: the containing app
+  owns the microphone and Pianissimo; the extension never opens another app.
+
+App Review: guideline 4.4.1 asks keyboards to provide input functionality and
+to work without Full Access. Without Full Access this surface offers only return
+and the globe, so it would likely fail App Store review. The owner decided on
+2026-12-09 that it ships to internal TestFlight only.
+
+The `--keyboard-dictation-only` launch argument shows the same surface in the
+DEBUG preview harness. Real-extension UI tests follow the compilation condition;
+letter-typing tests skip when it is set. Physical-iPhone acceptance is pending.
+
 ## Session Startup Update: 2026-10-07
 
 - Offer 15-minute, one-hour and two-hour armed sessions; default to one hour.
@@ -94,8 +193,10 @@ A Live Activity identifies the active microphone session and can end it.
 ## Platform Contract
 
 Apple does not document opening the containing app from a keyboard extension
-with NSExtensionContext.open. Do not use responder-chain tricks, private APIs,
-invisible URL buttons or automatic return-to-app claims. Start the session in
+with NSExtensionContext.open. Do not use private APIs, invisible URL buttons or
+automatic return-to-app claims. (Superseded for internal TestFlight builds on
+2026-12-09: the large key may open Mumla through the responder chain; see
+"Open Mumla from the keyboard" above.) Start the session in
 Mumla, switch back manually, then use the keyboard without another app switch.
 The keyboard gives a clear inactive/full-access state rather than a dead mic.
 Tapping an inactive mic shows the activation requirement inside the keyboard,

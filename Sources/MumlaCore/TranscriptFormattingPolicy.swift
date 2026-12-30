@@ -53,7 +53,7 @@ public enum TranscriptFormattingPolicy {
         return itemCount > 0 ? lines.joined(separator: "\n") : nil
     }
 
-    private static func matches(_ pattern: String, in text: String) -> [String] {
+    static func matches(_ pattern: String, in text: String) -> [String] {
         let regex = try! NSRegularExpression(pattern: pattern)
         return regex.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap {
             Range($0.range, in: text).map { String(text[$0]) }

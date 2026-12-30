@@ -1,4 +1,5 @@
 import AppKit
+import MumlaAirband
 import MumlaAudio
 import MumlaCore
 import MumlaFormatting
@@ -15,14 +16,19 @@ struct MainView: View {
     @State private var original = ""
     @State private var replacement = ""
     @State private var selectedRecord: DictationRecord?
-    @State private var copied = false
+    @State private var copiedID: UUID?
     @State private var showAbout = false
     @State private var textRequest: TranscriptTextRequest?
     @State private var showTextPreferences = false
+    /// Bumped when Mumla becomes active, so permissions granted in System Settings show at once.
+    @State private var permissionTick = 0
+    private let airPods: AirPodsHighStereo?
 
-    init(coordinator: AppCoordinator, updater: MacUpdateController = MacUpdateController(), initialSection: String = "dictate") {
+    init(coordinator: AppCoordinator, updater: MacUpdateController = MacUpdateController(),
+         airPods: AirPodsHighStereo? = nil, initialSection: String = "dictate") {
         self.coordinator = coordinator
         self.updater = updater
+        self.airPods = airPods
         _selection = State(initialValue: MainSection(rawValue: initialSection) ?? .dictate)
     }
 
@@ -62,6 +68,8 @@ struct MainView: View {
         .onAppear { if coordinator.settingsOpenRequest != nil { selection = .settings } }
         .sheet(isPresented: $coordinator.isOnboardingVisible) { OnboardingView(coordinator: coordinator) }
         .sheet(item: $selectedRecord) { record in transcriptDetail(record) }
+        .mumlaClearsCopied($copiedID)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in permissionTick += 1 }
     }
 
     private var detail: some View {
@@ -89,13 +97,6 @@ struct MainView: View {
     }
 
     @ViewBuilder private var headerActions: some View {
-        if selection == .dictate {
-            MumlaIconButton("person.2", label: mText("Möten", "Meetings")) { coordinator.openMeetings() }
-        }
-        if selection == .dictate && coordinator.modelDirectory == nil {
-            MumlaIconButton("arrow.down", label: mText("Hämta språkmodell", "Download language model")) { coordinator.installModel() }
-                .disabled(coordinator.isInstallingModel)
-        }
         if selection == .history {
             Button {
                 Task { await coordinator.toggleHandsFreeDictation() }
@@ -110,11 +111,13 @@ struct MainView: View {
 
     private func transcriptDetail(_ record: DictationRecord) -> some View {
         let current = coordinator.history.first(where: { $0.id == record.id }) ?? record
+        let copied = copiedID == record.id
         return VStack(alignment: .leading, spacing: 20) {
             HStack {
                 Text(record.createdAt.formatted(date: .abbreviated, time: .shortened)).foregroundStyle(palette.secondary)
                 Spacer()
                 MumlaIconButton("xmark", label: mText("Stäng", "Close")) { selectedRecord = nil }
+                    .keyboardShortcut(.cancelAction)
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
@@ -126,7 +129,7 @@ struct MainView: View {
                 if current.originalText != nil {
                     MumlaIconButton("arrow.uturn.backward", label: mText("Återställ original", "Restore original")) {
                         coordinator.restoreOriginal(current)
-                        copied = false
+                        copiedID = nil
                     }
                 }
                 MumlaIconButton("text.badge.checkmark", label: mText("Formatera text", "Format text")) {
@@ -139,12 +142,16 @@ struct MainView: View {
                 Spacer()
                 ShareLink(item: current.text) { Image(systemName: "square.and.arrow.up").frame(width: 44, height: 44) }
                     .accessibilityLabel(mText("Dela", "Share")).help(mText("Dela", "Share"))
+                // Copy is the main action here, so it is the one labelled, accent key.
                 Button {
                     NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(current.text, forType: .string)
-                    copied = true
-                } label: { Image(systemName: copied ? "checkmark" : "doc.on.doc").frame(width: 44, height: 44) }
-                    .accessibilityLabel(mText("Kopiera", "Copy")).help(mText("Kopiera", "Copy"))
+                    copiedID = NSPasteboard.general.setString(current.text, forType: .string) ? current.id : nil
+                } label: {
+                    Label { Text(mText("Kopiera", "Copy")) } icon: { MumlaCopySymbol(copied: copied) }
+                        .padding(.horizontal, 16).frame(height: 44)
+                }
+                .buttonStyle(MumlaKeyStyle(prominent: true))
+                .accessibilityLabel(mText("Kopiera", "Copy")).help(mText("Kopiera", "Copy"))
             }.buttonStyle(MumlaKeyStyle())
         }.padding(28).frame(width: 540, height: 400).background { MumlaBackdrop() }
             .mumlaFont(.body)
@@ -154,7 +161,7 @@ struct MainView: View {
                                          summarizer: coordinator.transcriptSummarizer) { text in
                     if request.action == .format { try coordinator.applyFormatting(request.record, text: text) }
                     else { try coordinator.applySummary(request.record, text: text) }
-                    copied = false
+                    copiedID = nil
                 }
             }
     }
@@ -185,9 +192,11 @@ struct MainView: View {
             VStack(alignment: .leading, spacing: 12) {
                 Label(mText("På den här Macen", "On this Mac"), systemImage: "lock")
                     .mumlaFont(size: 12).foregroundStyle(palette.secondary)
+                let ready = coordinator.isDictationSetupComplete && permissionTick >= 0
                 HStack(spacing: 7) {
-                    Image(systemName: coordinator.modelDirectory == nil ? "arrow.down.circle" : "checkmark.circle")
-                    Text(coordinator.modelDirectory == nil ? mText("Modell saknas", "Model needed") : mText("Redo att lyssna", "Ready to listen"))
+                    Image(systemName: coordinator.modelDirectory == nil ? "arrow.down.circle" : ready ? "checkmark.circle" : "exclamationmark.circle")
+                    Text(coordinator.modelDirectory == nil ? mText("Modell saknas", "Model needed")
+                         : ready ? mText("Redo att lyssna", "Ready to listen") : mText("Behörighet saknas", "Permission needed"))
                 }.mumlaFont(size: 12).foregroundStyle(palette.secondary)
             }.padding(.horizontal, 10)
         }
@@ -198,7 +207,9 @@ struct MainView: View {
 
     private var recorder: some View {
         GeometryReader { geometry in
-            let compact = geometry.size.height < 540
+            let setupComplete = coordinator.isDictationSetupComplete && permissionTick >= 0
+            // The setup card needs room, so the display and keys shrink until setup is done.
+            let compact = geometry.size.height < 540 || (!setupComplete && !isRecording)
             VStack(spacing: compact ? 12 : 18) {
                 MumlaRecorderDisplay(
                     status: isRecording ? "REC" : coordinator.pillState == .transcribing ? mText("BEARBETAR", "PROCESSING") : coordinator.isInstallingModel ? mText("HÄMTAR", "LOADING") : coordinator.modelDirectory == nil ? mText("EJ REDO", "NOT READY") : "STANDBY",
@@ -209,8 +220,11 @@ struct MainView: View {
                 if isRecording {
                     MumlaWaveform(samples: coordinator.waveformSamples, active: true)
                         .frame(height: compact ? 18 : 36).padding(12).mumlaRecess(radius: 8)
-                } else {
+                } else if setupComplete {
                     MumlaInputMeter(level: coordinator.inputLevel, active: false, compact: compact)
+                }
+                if !setupComplete && !isRecording {
+                    DictationSetupCard(coordinator: coordinator, refresh: permissionTick)
                 }
                 Spacer(minLength: 0)
                 HStack(alignment: .center, spacing: 16) {
@@ -223,20 +237,24 @@ struct MainView: View {
                         else { Task { await coordinator.toggleHandsFreeDictation() } }
                     }.disabled(!coordinator.isMeetingActive && (coordinator.modelDirectory == nil || coordinator.pillState == .transcribing))
                     MumlaTransportKey("text.alignleft", title: mText("Senaste", "Latest"), compact: compact) {
-                        copied = false
                         selectedRecord = coordinator.history.first
                     }.disabled(coordinator.history.isEmpty)
                 }.padding(compact ? 12 : 18).mumlaSurface(radius: 14)
-                MumlaTranscriptStrip(preview: coordinator.history.first?.compactPreview, text: coordinator.history.first?.text, copied: copied) {
-                    guard let record = coordinator.history.first else { return }
-                    NSPasteboard.general.clearContents()
-                    copied = NSPasteboard.general.setString(record.text, forType: .string)
+                if setupComplete || !coordinator.history.isEmpty {
+                    MumlaTranscriptStrip(preview: coordinator.history.first?.compactPreview, text: coordinator.history.first?.text,
+                                         copied: copiedID != nil && copiedID == coordinator.history.first?.id) {
+                        guard let record = coordinator.history.first else { return }
+                        NSPasteboard.general.clearContents()
+                        copiedID = NSPasteboard.general.setString(record.text, forType: .string) ? record.id : nil
+                    }
+                }
+                if !compact {
+                    DictationGestureGuide(triggerKey: coordinator.settings.triggerKey).padding(.top, 4)
                 }
             }
-            .frame(maxWidth: 560, maxHeight: 630)
+            .frame(maxWidth: 560, maxHeight: 680)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
         }
-        .onChange(of: coordinator.history.first?.id) { _, _ in copied = false }
     }
 
     private var isRecording: Bool {
@@ -279,12 +297,20 @@ struct MainView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     if records.isEmpty {
-                        MumlaEmptyState(query.isEmpty ? mText("Inga dikteringar än", "No dictations yet") : mText("Inga träffar", "No results"), symbol: "text.alignleft")
-                            .frame(minHeight: 220)
+                        if query.isEmpty {
+                            MumlaEmptyState(mText("Inga dikteringar än", "No dictations yet"), symbol: "text.alignleft",
+                                            detail: mText("Håll \(triggerKeyName) i valfri app och prata. De \(DictationHistoryStore.defaultLimit) senaste dikteringarna sparas här, bara på den här Macen.",
+                                                          "Hold \(triggerKeyName) in any app and talk. Your latest \(DictationHistoryStore.defaultLimit) dictations are saved here, only on this Mac."))
+                                .frame(minHeight: 220)
+                        } else {
+                            MumlaEmptyState(mText("Inga träffar för ”\(query)”", "No results for “\(query)”"), symbol: "magnifyingglass",
+                                            detail: mText("Sök på ett annat ord ur texten.", "Try another word from the text."),
+                                            actionTitle: mText("Rensa sökning", "Clear search"), actionSymbol: "xmark") { query = "" }
+                                .frame(minHeight: 220)
+                        }
                     }
                     ForEach(records) { record in
                         Button {
-                            copied = false
                             selectedRecord = record
                         } label: {
                             VStack(alignment: .leading, spacing: 12) {
@@ -309,20 +335,22 @@ struct MainView: View {
     private var dictionary: some View {
         VStack(alignment: .leading, spacing: 24) {
             HStack(spacing: 14) {
-                MumlaTextField(mText("Ersätt", "Replace"), text: $original)
+                MumlaTextField(mText("När Mumla hör…", "When Mumla hears…"), text: $original)
                 Image(systemName: "arrow.right").foregroundStyle(palette.secondary)
-                MumlaTextField(mText("Med", "With"), text: $replacement)
-                MumlaIconButton("plus", label: mText("Lägg till ord", "Add word")) {
-                    coordinator.addDictionaryEntry(original: original, replacement: replacement)
-                    original = ""; replacement = ""
-                }.disabled(original.trimmingCharacters(in: .whitespaces).isEmpty || replacement.trimmingCharacters(in: .whitespaces).isEmpty)
-            }
+                MumlaTextField(mText("…skriv", "…write"), text: $replacement)
+                MumlaIconButton("plus", label: mText("Lägg till ord", "Add word"), action: addDictionaryEntry)
+                    .disabled(!canAddDictionaryEntry)
+            }.onSubmit(addDictionaryEntry)
             ScrollView {
                 LazyVStack(spacing: 0) {
-                    if coordinator.dictionaryEntries.isEmpty {
-                        MumlaEmptyState(mText("Din ordlista är tom", "Your dictionary is empty"), symbol: "text.book.closed").frame(minHeight: 200)
+                    if coordinator.dictionaryEntries.isEmpty && coordinator.removedDictionaryEntry == nil {
+                        MumlaEmptyState(mText("Lär Mumla dina ord", "Teach Mumla your words"), symbol: "text.book.closed",
+                                        detail: mText("Lägg till namn och fackord som Mumla hör fel. Till exempel ”kuber netes” → ”Kubernetes”. Tryck Retur för att spara.",
+                                                      "Add names and terms that Mumla mishears. For example “kuber netes” → “Kubernetes”. Press Return to save."))
+                            .frame(minHeight: 200)
                     }
                     ForEach(coordinator.dictionaryEntries) { entry in
+                        if let removed = coordinator.removedDictionaryEntry, removed.nextID == entry.id { undoRow(removed) }
                         HStack(spacing: 20) {
                             Text(entry.original).foregroundStyle(palette.secondary).frame(maxWidth: .infinity, alignment: .leading)
                             Image(systemName: "arrow.right").foregroundStyle(palette.secondary)
@@ -333,9 +361,30 @@ struct MainView: View {
                         }.padding(.vertical, 14)
                         Divider().opacity(0.6)
                     }
+                    if let removed = coordinator.removedDictionaryEntry, removed.nextID == nil { undoRow(removed) }
                 }
             }
-        }
+        }.onDisappear { coordinator.clearRemovedDictionaryEntry() }
+    }
+
+    @ViewBuilder private func undoRow(_ removed: RemovedDictionaryEntry) -> some View {
+        MumlaUndoRow(mText("”\(removed.entry.replacement)” togs bort", "“\(removed.entry.replacement)” deleted")) { coordinator.undoDeleteDictionaryEntry() }
+            .padding(.vertical, 10)
+        Divider().opacity(0.6)
+    }
+
+    private var canAddDictionaryEntry: Bool {
+        !original.trimmingCharacters(in: .whitespaces).isEmpty && !replacement.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
+    private func addDictionaryEntry() {
+        guard canAddDictionaryEntry else { return }
+        coordinator.addDictionaryEntry(original: original, replacement: replacement)
+        original = ""; replacement = ""
+    }
+
+    private var triggerKeyName: String {
+        coordinator.settings.triggerKey == .rightOption ? mText("höger ⌥", "right ⌥") : coordinator.settings.triggerKey.displayName
     }
 
     private var settings: some View {
@@ -355,7 +404,9 @@ struct MainView: View {
                         }
                     }.frame(width: 240)
                 }
-                settingRow(mText("Mittenknapp på musen", "Middle mouse button"), symbol: "computermouse") {
+                settingRow(mText("Mittenknapp på musen", "Middle mouse button"), symbol: "computermouse",
+                           detail: mText("Håll mittenknappen för att diktera. Vanliga klick fungerar som förut.",
+                                         "Hold the middle button to dictate. Normal clicks work as before.")) {
                     Toggle(mText("Mittenknapp på musen", "Middle mouse button"), isOn: Binding(
                         get: { coordinator.settings.middleMouseButtonEnabled },
                         set: { coordinator.setMiddleMouseButtonEnabled($0) }
@@ -363,7 +414,9 @@ struct MainView: View {
                     .toggleStyle(MumlaSwitchStyle(showsLabel: false))
                     .accessibilityIdentifier("settings.middle-mouse-button")
                 }
-                settingRow(mText("DJI-mikrofonknapp", "DJI mic button"), symbol: "dot.radiowaves.left.and.right") {
+                settingRow(mText("DJI-mikrofonknapp", "DJI mic button"), symbol: "dot.radiowaves.left.and.right",
+                           detail: mText("Tryck på knappen för att starta eller stoppa diktering. Kräver en DJI Mic Mini-mottagare via USB.",
+                                         "Press the button to start or stop dictation. Requires a DJI Mic Mini receiver over USB.")) {
                     VStack(alignment: .trailing, spacing: 8) {
                         Toggle(mText("DJI-mikrofonknapp", "DJI mic button"), isOn: Binding(
                             get: { coordinator.settings.djiMicButtonEnabled },
@@ -371,9 +424,6 @@ struct MainView: View {
                         ))
                         .toggleStyle(MumlaSwitchStyle(showsLabel: false))
                         .accessibilityIdentifier("settings.dji-mic-button")
-                        Text(mText("Tryck för att starta eller stoppa diktering. Använder mikrofonen vald under Allmänt.",
-                                   "Press to start or stop dictation. Uses the microphone selected under General."))
-                            .mumlaFont(size: 11).foregroundStyle(palette.secondary)
                         if coordinator.settings.djiMicButtonEnabled {
                             Text(coordinator.djiMicButtonStatusText).mumlaFont(size: 11)
                                 .accessibilityIdentifier("settings.dji-mic-status")
@@ -391,9 +441,7 @@ struct MainView: View {
                                 }
                             }
                         }
-                        Text(mText("Kräver en DJI Mic Mini-mottagare ansluten via USB.", "Requires a DJI Mic Mini receiver connected by USB."))
-                            .mumlaFont(size: 11).foregroundStyle(palette.secondary)
-                    }.multilineTextAlignment(.trailing).frame(maxWidth: 280, alignment: .trailing)
+                    }.multilineTextAlignment(.trailing).frame(maxWidth: 240, alignment: .trailing)
                 }
                 settingRow(mText("Tangentbordsåtkomst", "Keyboard access"), symbol: "keyboard") {
                     HStack(spacing: 12) {
@@ -409,31 +457,9 @@ struct MainView: View {
                         MumlaIconButton("doc.on.doc", label: mText("Kopiera tangentdiagnostik", "Copy hotkey diagnostics")) { coordinator.copyHotkeyDiagnostics() }
                     }
                 }
-                settingsHeader(mText("Allmänt", "General"))
-                settingRow(mText("Stil", "Style"), symbol: "paintpalette") {
-                    MumlaSkinPicker()
-                }
-                settingRow(mText("Utseende", "Appearance"), symbol: "circle.lefthalf.filled") {
-                    MumlaAppearancePicker()
-                }
+                settingsHeader(mText("Text", "Text"))
                 DictationTextSettingsView(coordinator: coordinator) { showTextPreferences = true }
                 Divider().opacity(0.6)
-                MeetingDetectionSettingsView(app: coordinator, detection: coordinator.meetingDetection)
-                Divider().opacity(0.6)
-                settingRow(mText("Dikteringsruta", "Dictation overlay"), symbol: "rectangle.bottomthird.inset.filled") {
-                    HStack(spacing: 4) {
-                        ForEach(DictationOverlayStyle.allCases, id: \.self) { style in
-                            Button { coordinator.setDictationOverlayStyle(style) } label: {
-                                Text(style == .recorder ? mText("Bandspelare", "Recorder") : mText("Minimal", "Minimal"))
-                                    .mumlaFont(size: 11, weight: .medium)
-                                    .frame(maxWidth: .infinity)
-                            }
-                            .buttonStyle(MumlaStereoKeyStyle(isLatched: coordinator.settings.dictationOverlayStyle == style, height: 44))
-                            .accessibilityAddTraits(coordinator.settings.dictationOverlayStyle == style ? .isSelected : [])
-                            .accessibilityIdentifier("settings.overlay.\(style.rawValue)")
-                        }
-                    }.frame(width: 210)
-                }
                 settingRow(mText("Språk", "Language"), symbol: "globe") {
                     HStack(spacing: 4) {
                         ForEach(LanguageMode.allCases, id: \.self) { mode in
@@ -447,6 +473,7 @@ struct MainView: View {
                         }
                     }.frame(width: 180)
                 }
+                settingsHeader(mText("Ljud", "Audio"))
                 settingRow(mText("Mikrofon", "Microphone"), symbol: "mic") {
                     HStack(spacing: 12) {
                         Menu {
@@ -471,15 +498,36 @@ struct MainView: View {
                         .help(mText("Välj en mikrofon så att Mumla inte byter när du ansluter AirPods.", "Pin a microphone so Mumla doesn't switch when AirPods connect."))
                         .accessibilityLabel(mText("Inspelningsenhet", "Input device"))
                         .accessibilityIdentifier("settings.input-device")
-                        Button { Task { await coordinator.requestMicrophonePermission() } } label: {
-                            Label(mText("Tillåt", "Allow"), systemImage: "mic").padding(12)
+                        if coordinator.isSetupStepDone(.microphone) && permissionTick >= 0 {
+                            MumlaReadout(mText("Tillåten", "Allowed"))
+                        } else {
+                            Button { coordinator.performSetupStep(.microphone) } label: {
+                                Label(mText("Tillåt", "Allow"), systemImage: "mic").padding(12)
+                            }
                         }
                     }
                 }
-                settingRow(mText("Hjälpmedel", "Accessibility"), symbol: "hand.point.up.left") {
-                    Button { coordinator.requestAccessibilityPermission() } label: {
-                        Label(AccessibilityPermission.isTrusted ? mText("Tillåtet", "Allowed") : mText("Öppna inställningar", "Open Settings"), systemImage: "arrow.up.right").padding(12)
-                    }
+                if let airPods { AirPodsSettingsSection(airPods: airPods) }
+                settingsHeader(mText("Visning", "Display"))
+                settingRow(mText("Stil", "Style"), symbol: "paintpalette") {
+                    MumlaSkinPicker()
+                }
+                settingRow(mText("Utseende", "Appearance"), symbol: "circle.lefthalf.filled") {
+                    MumlaAppearancePicker()
+                }
+                settingRow(mText("Dikteringsruta", "Dictation overlay"), symbol: "rectangle.bottomthird.inset.filled") {
+                    HStack(spacing: 4) {
+                        ForEach(DictationOverlayStyle.allCases, id: \.self) { style in
+                            Button { coordinator.setDictationOverlayStyle(style) } label: {
+                                Text(style == .recorder ? mText("Bandspelare", "Recorder") : mText("Minimal", "Minimal"))
+                                    .mumlaFont(size: 11, weight: .medium)
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(MumlaStereoKeyStyle(isLatched: coordinator.settings.dictationOverlayStyle == style, height: 44))
+                            .accessibilityAddTraits(coordinator.settings.dictationOverlayStyle == style ? .isSelected : [])
+                            .accessibilityIdentifier("settings.overlay.\(style.rawValue)")
+                        }
+                    }.frame(width: 210)
                 }
                 settingRow(mText("Visa kopieringsruta", "Show Copy dialog"), symbol: "doc.on.clipboard") {
                     Toggle(mText("Visa kopieringsruta", "Show Copy dialog"), isOn: Binding(
@@ -490,6 +538,20 @@ struct MainView: View {
                     .help(mText("Avstängt: kopiera till urklipp om inklistring misslyckas.", "When off, copy to the clipboard if pasting fails."))
                     .accessibilityHint(mText("Avstängt: kopiera till urklipp om inklistring misslyckas.", "When off, copy to the clipboard if pasting fails."))
                     .accessibilityIdentifier("settings.show-paste-dialog")
+                }
+                settingsHeader(mText("Möten", "Meetings"))
+                MeetingDetectionSettingsView(app: coordinator, detection: coordinator.meetingDetection)
+                Divider().opacity(0.6)
+                settingsHeader(mText("System", "System"))
+                settingRow(mText("Hjälpmedel", "Accessibility"), symbol: "hand.point.up.left") {
+                    // Same pattern as Microphone: a readout when allowed, a key only when there is something to do.
+                    if AccessibilityPermission.isTrusted && permissionTick >= 0 {
+                        MumlaReadout(mText("Tillåtet", "Allowed"))
+                    } else {
+                        Button { coordinator.requestAccessibilityPermission() } label: {
+                            Label(mText("Öppna inställningar", "Open Settings"), systemImage: "arrow.up.right").padding(12)
+                        }
+                    }
                 }
                 settingRow(mText("Starta vid inloggning", "Launch at login"), symbol: "power") {
                     Toggle(mText("Starta vid inloggning", "Launch at login"), isOn: Binding(get: { coordinator.isLaunchAtLoginRequested }, set: { coordinator.setLaunchAtLoginEnabled($0) }))
@@ -534,15 +596,18 @@ struct MainView: View {
             }
             Spacer()
             Button { coordinator.installModel() } label: {
-                Image(systemName: "arrow.down").frame(width: 36, height: 36)
-            }.buttonStyle(MumlaKeyStyle()).disabled(coordinator.isInstallingModel)
+                Label(mText("Hämta", "Download"), systemImage: "arrow.down").mumlaFont(size: 12, weight: .medium)
+                    .padding(.horizontal, 12).frame(minHeight: 36)
+            }.buttonStyle(MumlaKeyStyle(prominent: true)).disabled(coordinator.isInstallingModel)
                 .help(mText("Hämta språkmodell", "Download language model"))
         }.padding(.vertical, 18)
     }
 
     private var inputDeviceTitle: String {
         guard let pinned = coordinator.settings.pinnedInputDevice else { return mText("Systemets standard", "System Default") }
-        return coordinator.isPinnedInputDeviceConnected ? pinned.name : pinned.name + " " + mText("(ej ansluten)", "(not connected)")
+        // Long device names are shortened, so the menu cannot push the row wider than the window.
+        let name = pinned.name.count > 32 ? pinned.name.prefix(31).trimmingCharacters(in: .whitespaces) + "…" : pinned.name
+        return coordinator.isPinnedInputDeviceConnected ? name : name + " " + mText("(ej ansluten)", "(not connected)")
     }
 
     @ViewBuilder private func checkedLabel(_ title: String, isChecked: Bool) -> some View {
@@ -555,12 +620,18 @@ struct MainView: View {
             .accessibilityAddTraits(.isHeader)
     }
 
-    private func settingRow<Content: View>(_ title: String, symbol: String, @ViewBuilder accessory: () -> Content) -> some View {
+    private func settingRow<Content: View>(_ title: String, symbol: String, detail: String? = nil, @ViewBuilder accessory: () -> Content) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
                 Image(systemName: symbol).frame(width: 22).foregroundStyle(palette.secondary)
-                Text(title)
-                Spacer()
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title)
+                    if let detail {
+                        Text(detail).mumlaFont(size: 11).foregroundStyle(palette.secondary).lineSpacing(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }.frame(maxWidth: 420, alignment: .leading)
+                Spacer(minLength: 16)
                 accessory().fixedSize(horizontal: false, vertical: true)
             }.padding(.vertical, 10).frame(minHeight: 66)
             Divider().opacity(0.6)
@@ -621,7 +692,7 @@ private struct OnboardingView: View {
                 Spacer()
                 Button { advance() } label: {
                     Label(mText("Fortsätt", "Continue"), systemImage: "arrow.right").padding(.horizontal, 16).frame(height: 42)
-                }.buttonStyle(MumlaKeyStyle())
+                }.buttonStyle(MumlaKeyStyle(prominent: true))
             }
         }.padding(36).frame(width: 470).background { MumlaBackdrop() }
             .mumlaFont(.body)

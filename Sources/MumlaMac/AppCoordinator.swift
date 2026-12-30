@@ -15,6 +15,7 @@ final class AppCoordinator: ObservableObject {
     @Published private(set) var waveformSamples = Array(repeating: 0.0, count: 43)
     @Published var history: [DictationRecord] = []
     @Published var dictionaryEntries: [DictionaryEntry] = []
+    @Published private(set) var removedDictionaryEntry: RemovedDictionaryEntry?
     @Published var languageMode: LanguageMode = .automatic
     @Published var settings: AppSettings = .default
     @Published var isOnboardingVisible = false { didSet { meetingDetection.activityChanged() } }
@@ -92,7 +93,26 @@ final class AppCoordinator: ObservableObject {
     @Published private(set) var isBusyForAppUpdate = false
     @Published private(set) var inputDevices: [AudioInputDevice] = []
     @Published private(set) var isFormattingDictation = false
+    private var isInstallPillDismissed = false
     @Published private(set) var dictationFormattingStatus: String?
+    /// The mode for the dictation in progress. Set when recording starts, changeable from the pill.
+    @Published private(set) var activeDictationStyle: DictationStyle = .original
+    /// The app the dictation will paste into. Nil when Mumla itself is in front.
+    @Published private(set) var dictationApp: DictationApp?
+    /// Command Mode: Shift is held with the trigger key. The speech becomes an edit of the selected text.
+    @Published private(set) var isCommandDictation = false
+    /// The text selected when Command Mode started. Nil when nothing usable is selected.
+    @Published private(set) var commandSelection: String?
+    /// The text model is editing a selection. The pill says "editing" instead of "formatting".
+    @Published private(set) var isEditingSelection = false
+    /// Correction learning compares the field with dictated words, so it skips text the model wrote for a command.
+    private var lastInsertionWasCommand = false
+
+    /// The recorder pill shows mode keys while a dictation records. Meetings and the minimal overlay do not.
+    var showsDictationModes: Bool {
+        guard !isMeetingActive, settings.dictationOverlayStyle == .recorder else { return false }
+        switch pillState { case .listening, .handsFree: return activeMode != nil; default: return false }
+    }
     @Published private(set) var appleTextModelAvailability: FormattingAvailability = .modelNotReady
     private(set) var lastRecordingStartupMilliseconds: Double?
     private(set) var isInstallingAppUpdate = false
@@ -133,6 +153,13 @@ final class AppCoordinator: ObservableObject {
     private var activeDJIMicReceiverID: UInt64?
     private var pendingDJIMicStart: (id: UUID, receiverID: UInt64)?
     private var recordingStartedAt: Date?
+    #if DEBUG
+    /// Design snapshots show the fully set-up app regardless of this Mac's permissions.
+    var setupSnapshotOverride = false
+    #endif
+    /// Recording that started the moment the trigger went down, before the hold was confirmed.
+    private var earlyRecording: EarlyRecording?
+    private var lastRecordingStartedEarly = false
     private var elapsedTimer: Timer?
     private var modelInstallTask: Task<Void, Never>? { didSet { refreshUpdateActivity() } }
     private var hidePillTask: Task<Void, Never>?
@@ -140,6 +167,9 @@ final class AppCoordinator: ObservableObject {
     private var pendingStartID: UUID? { didSet { refreshUpdateActivity() } }
     private var inFlightOperations = 0 { didSet { refreshUpdateActivity() } }
     private var insertionTarget: FocusedTextTargetSnapshot?
+    /// The app in front when recording started. Used to find its text field again before pasting.
+    private var recordingProcessID: pid_t?
+    private var appActivationObserver: NSObjectProtocol?
     private var inputDeviceObserver: AnyObject?
     private let inputDeviceProvider: () -> [AudioInputDevice]
 
@@ -177,6 +207,7 @@ final class AppCoordinator: ObservableObject {
 
     func bootstrap() {
         meetings.bootstrap()
+        appActivationObserver = FocusedTextTargetInspector.prepareActivatedApps()
         settings = (try? settingsStore.load()) ?? .default
         languageMode = settings.languageMode
         triggerKeyChanged?(settings.triggerKey)
@@ -366,7 +397,7 @@ final class AppCoordinator: ObservableObject {
             "Gesture: \(hotkeyGestureStage.rawValue)",
             "Paste: \(inserter.lastOutcome.rawValue)",
             "Model installed: \(modelDirectory != nil)",
-            "Recording startup: \(lastRecordingStartupMilliseconds.map { String(format: "%.0f ms (after gesture)", $0) } ?? "not measured")",
+            "Recording startup: \(lastRecordingStartupMilliseconds.map { String(format: lastRecordingStartedEarly ? "%.0f ms (after key press)" : "%.0f ms (after gesture)", $0) } ?? "not measured")",
             "Working: \(isBusyForAppUpdate)"
         ].joined(separator: "\n")
         pasteboard.clearContents()
@@ -385,13 +416,33 @@ final class AppCoordinator: ObservableObject {
         }
     }
 
+    /// Shift was pressed with the trigger key. Hands-free dictation is not changed.
+    func requestCommandMode() {
+        guard !isMeetingActive, !isInstallingAppUpdate, activeMode == nil || activeMode == .quick, !isCommandDictation else { return }
+        isCommandDictation = true
+        if activeMode == .quick { captureCommandSelection() }
+    }
+
+    private func captureCommandSelection() {
+        commandSelection = insertionTarget.flatMap(FocusedTextTargetInspector.selectedText(for:))
+    }
+
+    private func endCommandMode() {
+        isCommandDictation = false
+        commandSelection = nil
+    }
+
     func controlTapped() async {
+        endCommandMode()
         if activeMode == .handsFree {
             await finishDictation()
         }
     }
 
     func finishDictation() async {
+        let isCommand = isCommandDictation
+        let selection = commandSelection
+        endCommandMode()
         guard activeMode != nil else { pendingStartID = nil; return }
         inFlightOperations += 1
         defer { inFlightOperations -= 1 }
@@ -421,7 +472,7 @@ final class AppCoordinator: ObservableObject {
                 let result = try await transcriber.transcribe(audioURL: audioURL, language: initialLanguage)
                 rawText = result.text
             } else {
-                showError("Download model first")
+                showError(mText("Hämta modellen först", "Download model first"))
                 return
             }
 
@@ -432,29 +483,43 @@ final class AppCoordinator: ObservableObject {
             )
             let text = currentNormalizer.normalize(rawText, language: resolvedLanguage)
             guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                pillState = .message("Didn't catch that")
+                pillState = .message(mText("Uppfattade inget", "Didn't catch that"))
                 scheduleHidePill()
                 return
             }
 
-            try await completeDictation(DictationRecord(
-                text: text,
-                language: resolvedLanguage,
-                durationMilliseconds: durationMilliseconds
-            ), target: insertionTarget)
+            let spoken = DictationRecord(text: text, language: resolvedLanguage, durationMilliseconds: durationMilliseconds)
+            let target = currentInsertionTarget()
+            if isCommand {
+                // The selection may be readable only now, after an Electron app built its Accessibility tree.
+                let selection = selection ?? target.flatMap(FocusedTextTargetInspector.selectedText(for:))
+                await completeCommand(spoken, selection: selection, target: target)
+            } else {
+                try await completeDictation(spoken, target: target, style: activeDictationStyle)
+            }
         } catch {
             showError(error.localizedDescription)
         }
     }
 
-    func completeDictation(_ original: DictationRecord, target: FocusedTextTargetSnapshot?) async throws {
+    /// The text field found when recording started. If none was found, look again in the same app:
+    /// an Electron app builds its Accessibility tree during the recording. Never another app.
+    private func currentInsertionTarget() -> FocusedTextTargetSnapshot? {
+        if let insertionTarget { return insertionTarget }
+        guard let recordingProcessID, recordingProcessID != getpid() else { return nil }
+        insertionTarget = FocusedTextTargetInspector.captureEditableTarget(processID: recordingProcessID)
+        return insertionTarget
+    }
+
+    func completeDictation(_ original: DictationRecord, target: FocusedTextTargetSnapshot?, style: DictationStyle? = nil) async throws {
+        let style = style ?? settings.dictationStyle
         inFlightOperations += 1
         defer { inFlightOperations -= 1 }
         history = try historyStore.append(original)
         updateLastLanguage(original.language)
         dictationFormattingStatus = nil
         var record = original
-        if settings.formatDictationBeforePasting {
+        if style.usesTextModel {
             isFormattingDictation = true
             pillState = .transcribing
             showPill?()
@@ -462,7 +527,7 @@ final class AppCoordinator: ObservableObject {
             let prompt = textPreferences.string(forKey: LocalTextPreferences.formattingKey) ?? ""
             let task = Task {
                 // A user-triggered dictation is explicit work even when another app owns focus.
-                await formatter.format(original.text, language: original.language, foreground: true, stylePrompt: prompt)
+                await formatter.format(original.text, language: original.language, foreground: true, stylePrompt: prompt, style: style)
             }
             formattingTask = task
             let result = await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
@@ -475,10 +540,11 @@ final class AppCoordinator: ObservableObject {
                 scheduleHidePill()
                 return
             }
-            dictationFormattingStatus = formattingStatusText(result.status)
+            dictationFormattingStatus = formattingStatusText(result.status, style: style)
             if result.status == .formatted {
                 do {
-                    let updated = try historyStore.applyFormatting(recordID: original.id, expectedText: original.text, formattedText: result.text)
+                    let updated = try historyStore.applyFormatting(recordID: original.id, expectedText: original.text,
+                                                                  formattedText: result.text, rewrite: style.rewritesWords)
                     if let formatted = updated.first(where: { $0.id == original.id }) {
                         history = updated
                         record = formatted
@@ -489,11 +555,86 @@ final class AppCoordinator: ObservableObject {
             }
         }
         guard !Task.isCancelled else { return }
+        lastInsertionWasCommand = false
         presentInsertion(await inserter.insert(record.text, target: target), record: record)
     }
 
-    private func formattingStatusText(_ status: FormattingStatus) -> String {
+    /// Command Mode: the spoken words are an instruction for the selected text, for example "gör det kortare".
+    /// The local text model edits the selection, and the paste replaces it. History keeps the original selection.
+    func completeCommand(_ spoken: DictationRecord, selection: String?, target: FocusedTextTargetSnapshot?) async {
+        updateLastLanguage(spoken.language)
+        guard let target, let selection else {
+            dictationFormattingStatus = mText(
+                "Markera text i ett textfält först. Håll sedan Shift och \(settings.triggerKey.displayName) och säg vad som ska ändras.",
+                "Select text in a text field first. Then hold Shift and \(settings.triggerKey.displayName) and say what to change.")
+            pillState = .message(mText("Ingen markerad text", "No text selected"))
+            showPill?()
+            scheduleHidePill(after: .milliseconds(2400))
+            return
+        }
+        inFlightOperations += 1
+        defer { inFlightOperations -= 1 }
+        dictationFormattingStatus = nil
+        isFormattingDictation = true
+        isEditingSelection = true
+        defer { isEditingSelection = false }
+        pillState = .transcribing
+        showPill?()
+        let formatter = transcriptFormatter
+        let task = Task { await formatter.edit(selection, instruction: spoken.text, language: spoken.language) }
+        formattingTask = task
+        let result = await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
+        formattingTask = nil
+        isFormattingDictation = false
+        textModel.refresh()
+        if result.status == .cancelled || Task.isCancelled {
+            dictationFormattingStatus = mText("Avbrutet. Markeringen är oförändrad.", "Cancelled. The selection is unchanged.")
+            pillState = .message(mText("Avbrutet", "Cancelled"))
+            scheduleHidePill()
+            return
+        }
+        guard result.status == .formatted else {
+            dictationFormattingStatus = commandStatusText(result.status)
+            pillState = .message(result.status == .unchanged
+                ? mText("Inget att ändra", "Nothing to change")
+                : mText("Markeringen är oförändrad", "Selection unchanged"))
+            showPill?()
+            scheduleHidePill(after: .milliseconds(2400))
+            return
+        }
+        var record = DictationRecord(text: selection, language: spoken.language, durationMilliseconds: spoken.durationMilliseconds)
+        do {
+            history = try historyStore.append(record)
+            history = try historyStore.applyCommandEdit(recordID: record.id, selection: selection, editedText: result.text)
+            record = history.first(where: { $0.id == record.id }) ?? record
+            dictationFormattingStatus = mText("Markeringen ändrad: ”\(spoken.text)”. Originalet finns i historiken.",
+                                              "Selection changed: “\(spoken.text)”. Original saved in History.")
+        } catch {
+            record.text = result.text
+            dictationFormattingStatus = mText("Kunde inte spara i historiken. Ångra i appen med ⌘Z.",
+                                              "Couldn't save to History. Undo in the app with ⌘Z.")
+        }
+        guard !Task.isCancelled else { return }
+        lastInsertionWasCommand = true
+        presentInsertion(await inserter.insert(record.text, target: target), record: record)
+    }
+
+    private func commandStatusText(_ status: FormattingStatus) -> String {
         switch status {
+        case .unchanged: mText("Modellen ändrade inget. Markeringen är oförändrad.", "The model changed nothing. The selection is unchanged.")
+        case .unavailable(let reason): reason.textModelStatus + " " + mText("Markeringen är oförändrad.", "The selection is unchanged.")
+        case .tooLong: mText("Markeringen är för lång för textmodellen.", "The selection is too long for the text model.")
+        case .unsafeOutput: mText("Förslaget klarade inte kontrollen. Markeringen är oförändrad.", "The suggestion didn't pass the check. The selection is unchanged.")
+        default: mText("Redigeringen misslyckades. Markeringen är oförändrad.", "The edit failed. The selection is unchanged.")
+        }
+    }
+
+    private func formattingStatusText(_ status: FormattingStatus, style: DictationStyle) -> String {
+        switch status {
+        case .formatted where style.rewritesWords:
+            mText("Omskrivet som \(style.title.lowercased()). Originalet finns i historiken.", "Rewritten as \(style.title.lowercased()). Original saved in History.")
+        case .unsafeOutput where style.rewritesWords:
+            mText("Omskrivningen ändrade fakta eller namn. Använder originalet.", "The rewrite changed facts or names. Using the original.")
         case .formatted: mText("Formaterat före inklistring", "Formatted before pasting")
         case .unchanged: mText("Modellen returnerade oförändrad text", "Model returned unchanged text")
         case .unavailable(let reason): reason.textModelStatus + " " + mText("Använder originalet.", "Using the original.")
@@ -504,6 +645,8 @@ final class AppCoordinator: ObservableObject {
     }
 
     func cancelDictation() {
+        endCommandMode()
+        discardEarlyDictation()
         guard !isMeetingActive else { return }
         pendingStartID = nil
         if let formattingTask { formattingTask.cancel(); return }
@@ -513,7 +656,7 @@ final class AppCoordinator: ObservableObject {
         elapsedTimer?.invalidate()
         elapsedTimer = nil
         inputLevel = 0
-        pillState = .message("Cancelled")
+        pillState = .message(mText("Avbrutet", "Cancelled"))
         scheduleHidePill()
     }
 
@@ -549,6 +692,7 @@ final class AppCoordinator: ObservableObject {
 
     func dismissPill() {
         guard activeMode == nil, pillState != .transcribing else { return }
+        if case .preparing = pillState { isInstallPillDismissed = true }
         pasteVerificationTask?.cancel()
         hidePillTask?.cancel()
         pillState = .hidden
@@ -563,7 +707,7 @@ final class AppCoordinator: ObservableObject {
             pillState = .hidden
             hidePill?()
             statusText = "Last dictation ready"
-            watchForCorrectionLearning()
+            if !lastInsertionWasCommand { watchForCorrectionLearning() }
             return
         case let .needsCopy(copied):
             if !settings.showPasteDialog {
@@ -645,11 +789,50 @@ final class AppCoordinator: ObservableObject {
         guard settings.formatDictationBeforePasting != enabled else { return }
         var updated = settings
         updated.formatDictationBeforePasting = enabled
+        saveDictationSettings(updated)
+    }
+
+    /// The mode for apps without their own mode.
+    func setDictationStyle(_ style: DictationStyle) {
+        guard settings.dictationStyle != style else { return }
+        var updated = settings
+        updated.dictationStyle = style
+        // An app that used the new default no longer needs its own entry.
+        updated.appDictationStyles = updated.appDictationStyles.filter { $0.value != style }
+        saveDictationSettings(updated)
+    }
+
+    func setAppDictationStyle(_ style: DictationStyle, bundleIdentifier: String) {
+        var updated = settings
+        updated.appDictationStyles[bundleIdentifier] = style == settings.dictationStyle ? nil : style
+        guard updated != settings else { return }
+        saveDictationSettings(updated)
+    }
+
+    func removeAppDictationStyle(bundleIdentifier: String) {
+        guard settings.appDictationStyles[bundleIdentifier] != nil else { return }
+        var updated = settings
+        updated.appDictationStyles[bundleIdentifier] = nil
+        saveDictationSettings(updated)
+    }
+
+    /// Changes the mode of the dictation in progress and remembers it for the target app.
+    /// Choosing the default mode removes the app's own entry.
+    func selectDictationStyle(_ style: DictationStyle) {
+        activeDictationStyle = style
+        guard let app = dictationApp else { return }
+        var updated = settings
+        updated.appDictationStyles[app.bundleIdentifier] = style == settings.dictationStyle ? nil : style
+        guard updated != settings else { return }
+        saveDictationSettings(updated)
+    }
+
+    private func saveDictationSettings(_ updated: AppSettings) {
         do {
             try settingsStore.save(updated)
             settings = updated
             dictationFormattingStatus = nil
-        } catch { statusText = "Settings save failed" }
+        } catch { statusText = mText("Inställningen kunde inte sparas", "Couldn't save the setting") }
     }
 
     func setTextModelProvider(_ provider: TextModelProvider) {
@@ -779,6 +962,7 @@ final class AppCoordinator: ObservableObject {
     func addDictionaryEntry(original: String, replacement: String) {
         do {
             dictionaryEntries = try dictionaryStore.add(original: original, replacement: replacement)
+            removedDictionaryEntry = nil
             statusText = "Dictionary updated"
         } catch {
             showError(error.localizedDescription)
@@ -787,12 +971,27 @@ final class AppCoordinator: ObservableObject {
 
     func deleteDictionaryEntry(_ entry: DictionaryEntry) {
         do {
+            let removed = RemovedDictionaryEntry(entry, in: dictionaryEntries)
             dictionaryEntries = try dictionaryStore.delete(id: entry.id)
+            removedDictionaryEntry = removed
             statusText = "Dictionary updated"
         } catch {
             showError(error.localizedDescription)
         }
     }
+
+    func undoDeleteDictionaryEntry() {
+        guard let removedDictionaryEntry else { return }
+        do {
+            dictionaryEntries = try dictionaryStore.restore(removedDictionaryEntry)
+            self.removedDictionaryEntry = nil
+            statusText = "Dictionary updated"
+        } catch {
+            showError(error.localizedDescription)
+        }
+    }
+
+    func clearRemovedDictionaryEntry() { removedDictionaryEntry = nil }
 
     func showOnboarding() {
         onboardingStep = .value
@@ -827,6 +1026,15 @@ final class AppCoordinator: ObservableObject {
         scheduleHidePill()
     }
 
+    /// Updates the download pill. Once closed it stays closed until the trigger key asks for it again.
+    func showInstallProgress(_ fraction: Double) {
+        guard !isMeetingActive, !isInstallPillDismissed else { return }
+        let isPresented: Bool
+        if case .preparing = pillState { isPresented = true } else { isPresented = false }
+        pillState = .preparing(progress: fraction)
+        if !isPresented { showPill?() }
+    }
+
     func installModel() {
         guard !isInstallingAppUpdate, modelInstallTask == nil else { return }
 
@@ -839,6 +1047,7 @@ final class AppCoordinator: ObservableObject {
                     detail: "Starting download"
                 )
                 self.statusText = "Downloading model"
+                self.isInstallPillDismissed = false
                 if !self.isMeetingActive {
                     self.pillState = .preparing(progress: 0)
                     self.showPill?()
@@ -851,9 +1060,8 @@ final class AppCoordinator: ObservableObject {
                         guard let self else { return }
                         self.modelInstallProgress = progress
                         self.statusText = progress.statusTitle
-                        if !self.isMeetingActive && (progress.phase == .downloading || progress.phase == .compiling) {
-                            self.pillState = .preparing(progress: progress.fraction)
-                            self.showPill?()
+                        if progress.phase == .downloading || progress.phase == .compiling {
+                            self.showInstallProgress(progress.fraction)
                         }
                     }
                 }
@@ -863,7 +1071,7 @@ final class AppCoordinator: ObservableObject {
                     self.transcriber = LocalPianissimoTranscriber(modelDirectory: directory)
                     self.statusText = "Ready"
                     if !self.isMeetingActive {
-                        self.pillState = .message("Model ready")
+                        self.pillState = .message(mText("Modellen är klar", "Model ready"))
                         self.showPill?()
                         self.scheduleHidePill()
                     }
@@ -879,7 +1087,7 @@ final class AppCoordinator: ObservableObject {
                     )
                     self.statusText = "Model install failed"
                     if !self.isMeetingActive {
-                        self.pillState = .message("Model install failed")
+                        self.pillState = .message(mText("Modellen kunde inte installeras", "Model install failed"))
                         self.showPill?()
                         self.scheduleHidePill()
                     }
@@ -956,7 +1164,7 @@ final class AppCoordinator: ObservableObject {
                     replacement: entry.replacement
                 )
                 self.statusText = "Learned \(entry.replacement)"
-                self.pillState = .message("Learned \(entry.replacement)")
+                self.pillState = .message(mText("Lärde mig \(entry.replacement)", "Learned \(entry.replacement)"))
                 self.showPill?()
                 self.scheduleHidePill()
             } catch {
@@ -973,7 +1181,51 @@ final class AppCoordinator: ObservableObject {
         }
     }
 
+    /// Starts the microphone the moment the trigger key goes down, so speech from the press onward is kept.
+    /// Nothing is shown and nothing is kept unless the hold is confirmed; see `discardEarlyDictation()`.
+    func prepareDictation() {
+        // Every press starts as plain dictation. Shift turns it into Command Mode after this.
+        endCommandMode()
+        guard earlyRecording == nil, !isMeetingActive, !isInstallingAppUpdate, activeMode == nil, pendingStartID == nil,
+              inFlightOperations == 0, pillState != .transcribing, transcriber != nil,
+              recorder.microphonePermissionIsGranted, !IsSecureEventInputEnabled() else { return }
+        let deviceUID = connectedPinnedInputDeviceUID()
+        guard AudioInputDevices.isReadyForInstantStart(uid: deviceUID) else { return }
+        let pressedAt = ContinuousClock.now
+        guard (try? recorder.start(inputDeviceUID: deviceUID)) != nil else { return }
+        let startup = pressedAt.duration(to: .now).components
+        // Focus is read after the mic is running, so the accessibility query never delays the first audio.
+        let focus = FocusedTextTargetInspector.captureForDictation()
+        guard focus.focus != .secureText else { recorder.cancel(); return }
+        earlyRecording = EarlyRecording(
+            focus: focus, startedAt: Date(),
+            startupMilliseconds: Double(startup.seconds) * 1_000 + Double(startup.attoseconds) / 1e15
+        )
+    }
+
+    /// The press was a tap or a shortcut, not a hold: delete the early audio.
+    func discardEarlyDictation() {
+        endCommandMode()
+        guard earlyRecording != nil else { return }
+        earlyRecording = nil
+        recorder.cancel()
+    }
+
     private func startDictation(mode: RecordingMode, djiReceiverID: UInt64? = nil) async {
+        if mode != .quick || djiReceiverID != nil { endCommandMode() }
+        if let early = earlyRecording {
+            earlyRecording = nil
+            if mode == .quick, djiReceiverID == nil, !isMeetingActive, !isInstallingAppUpdate, activeMode == nil,
+               pendingStartID == nil, inFlightOperations == 0, pillState != .transcribing {
+                pasteVerificationTask?.cancel()
+                hidePillTask?.cancel()
+                editObserver.cancel()
+                insertionTarget = early.focus.target
+                beginRecording(mode: mode, startedAt: early.startedAt, startupMilliseconds: early.startupMilliseconds, early: true)
+                return
+            }
+            recorder.cancel()
+        }
         guard !isMeetingActive else { statusText = mText("Möte pågår", "Meeting in progress"); return }
         guard !isInstallingAppUpdate, activeMode == nil, pendingStartID == nil, inFlightOperations == 0, pillState != .transcribing else { return }
         let startup = ContinuousClock.now
@@ -989,9 +1241,10 @@ final class AppCoordinator: ObservableObject {
 
         guard transcriber != nil else {
             if isInstallingModel {
+                isInstallPillDismissed = false
                 pillState = .preparing(progress: modelInstallProgress.fraction)
             } else {
-                pillState = .message("Download model first")
+                pillState = .message(mText("Hämta modellen först", "Download model first"))
                 showMainWindow?()
             }
             showPill?()
@@ -1008,7 +1261,7 @@ final class AppCoordinator: ObservableObject {
         guard pendingStartID == startID else { return }
         pendingStartID = nil
         guard permission else {
-            pillState = .message("Microphone permission needed")
+            pillState = .message(mText("Mikrofonen behöver tillåtas", "Microphone permission needed"))
             showPill?()
             scheduleHidePill()
             return
@@ -1017,17 +1270,31 @@ final class AppCoordinator: ObservableObject {
         do {
             _ = try recorder.start(inputDeviceUID: connectedPinnedInputDeviceUID())
             let elapsed = startup.duration(to: .now).components
-            lastRecordingStartupMilliseconds = Double(elapsed.seconds) * 1_000 + Double(elapsed.attoseconds) / 1e15
             activeDJIMicReceiverID = djiReceiverID
-            activeMode = mode
-            recordingStartedAt = Date()
-            waveformSamples = Array(repeating: 0, count: 43)
-            pillState = mode == .quick ? .listening(elapsedSeconds: 0) : .handsFree(elapsedSeconds: 0)
-            showPill?()
-            startElapsedTimer(mode: mode)
+            beginRecording(mode: mode, startedAt: Date(),
+                           startupMilliseconds: Double(elapsed.seconds) * 1_000 + Double(elapsed.attoseconds) / 1e15, early: false)
         } catch {
             showError(error.localizedDescription)
         }
+    }
+
+    private func beginRecording(mode: RecordingMode, startedAt: Date, startupMilliseconds: Double, early: Bool) {
+        lastRecordingStartupMilliseconds = startupMilliseconds
+        lastRecordingStartedEarly = early
+        activeMode = mode
+        recordingStartedAt = startedAt
+        dictationApp = DictationApp.target(processID: insertionTarget?.processID)
+        recordingProcessID = insertionTarget?.processID ?? NSWorkspace.shared.frontmostApplication?.processIdentifier
+        if insertionTarget == nil, let recordingProcessID {
+            // An Electron app may not have built its Accessibility tree yet. Ask now; look again before pasting.
+            FocusedTextTargetInspector.prepareAccessibility(processID: recordingProcessID)
+        }
+        activeDictationStyle = settings.dictationStyle(forApp: dictationApp?.bundleIdentifier)
+        if isCommandDictation { captureCommandSelection() }
+        waveformSamples = Array(repeating: 0, count: 43)
+        pillState = mode == .quick ? .listening(elapsedSeconds: 0) : .handsFree(elapsedSeconds: 0)
+        showPill?()
+        startElapsedTimer(mode: mode)
     }
 
     private func startElapsedTimer(mode: RecordingMode) {
@@ -1046,6 +1313,7 @@ final class AppCoordinator: ObservableObject {
     }
 
     private func showError(_ message: String) {
+        endCommandMode()
         recorder.cancel()
         pendingStartID = nil
         activeMode = nil
@@ -1091,6 +1359,15 @@ final class AppCoordinator: ObservableObject {
     func prepareRecordingSnapshot() {
         pillState = .listening(elapsedSeconds: 17)
         waveformSamples = (0..<43).map { 0.12 + abs(sin(Double($0) * 0.7)) * 0.75 }
+        activeMode = .quick
+        dictationApp = DictationApp(bundleIdentifier: "com.tinyspeck.slackmacgap", name: "Slack")
+        activeDictationStyle = .message
+    }
+
+    func prepareCommandSnapshot(selection: String?) {
+        prepareRecordingSnapshot()
+        isCommandDictation = true
+        commandSelection = selection
     }
     #endif
 }
@@ -1143,4 +1420,10 @@ private extension ModelInstallProgress {
             return "Model install failed"
         }
     }
+}
+
+private struct EarlyRecording {
+    let focus: (focus: FocusedTextTarget, target: FocusedTextTargetSnapshot?)
+    let startedAt: Date
+    let startupMilliseconds: Double
 }

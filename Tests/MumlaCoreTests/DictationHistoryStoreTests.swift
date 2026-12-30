@@ -18,6 +18,28 @@ final class DictationHistoryStoreTests: XCTestCase {
         try? FileManager.default.removeItem(at: directory)
     }
 
+    func testDeletedDictionaryEntryReturnsToItsPlace() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("MumlaDictionaryUndoTests-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = DictionaryStore(directory: directory)
+        for word in ["three", "two", "one"] { try store.add(original: word, replacement: word.uppercased()) }
+        let entries = try store.load()
+
+        for entry in entries {
+            let removed = RemovedDictionaryEntry(entry, in: entries)
+            XCTAssertEqual(try store.delete(id: entry.id).count, 2)
+            XCTAssertEqual(try store.restore(removed), entries)
+            XCTAssertEqual(try store.load(), entries)
+            XCTAssertEqual(try store.restore(removed), entries, "A second undo changes nothing")
+        }
+
+        let removed = RemovedDictionaryEntry(entries[1], in: entries)
+        try store.delete(id: entries[1].id)
+        let newer = try store.add(original: "Two", replacement: "Newer")
+        XCTAssertEqual(try store.restore(removed), newer)
+    }
+
     func testDictionaryStoreAddsReplacesAndDeletesEntries() throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("MumlaDictionaryStoreTests-\(UUID().uuidString)", isDirectory: true)

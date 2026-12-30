@@ -1,0 +1,9 @@
+{
+  "version": "1.0.1",
+  "build": "40",
+  "platform": "IOS",
+  "localizations": {
+    "en-US": "Same dictation-only keyboard as build 39, with a UI tidy-up.\n\nHistory and Dictionary are no longer blank when they are empty. History explains what goes there and has a Dictate key. Dictionary shows an example word and has an Add word key. A search with no results now has a Clear search key.\n\nIn dark mode, the keyboard's waveform is now clearly visible on the display while you record. Main actions, such as Dictate and Add word, now have an accent-coloured, bold label.\n\nThis build also contains Mac changes (clearer pill hint, grouped Settings). iPhone behaviour does not change from them.\n\nTest on a physical iPhone: the empty History and Dictionary screens and their keys, Clear search, and the keyboard waveform in light and dark mode. Audio and text stay on the device. This build adds no cloud provider or new data sharing.",
+    "sv": "Samma dikteringstangentbord som bygge 39, med ett putsat gränssnitt.\n\nHistorik och Ordlista är inte längre tomma när de saknar innehåll. Historik förklarar vad som hamnar där och har en Diktera-knapp. Ordlista visar ett exempelord och har en Lägg till ord-knapp. En sökning utan träffar har nu en Rensa sökning-knapp.\n\nI mörkt läge syns tangentbordets vågform nu tydligt på displayen när du spelar in. Huvudåtgärder, som Diktera och Lägg till ord, har nu en fetstilt etikett i accentfärg.\n\nBygget innehåller också Mac-ändringar (tydligare tips i pillret, grupperade inställningar). De ändrar inget på iPhone.\n\nTesta på en fysisk iPhone: de tomma vyerna Historik och Ordlista och deras knappar, Rensa sökning och tangentbordets vågform i ljust och mörkt läge. Ljud och text stannar på enheten. Bygget lägger inte till någon molnleverantör eller ny datadelning."
+  }
+}

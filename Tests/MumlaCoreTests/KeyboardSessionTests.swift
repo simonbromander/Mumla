@@ -2,6 +2,25 @@ import XCTest
 @testable import MumlaCore
 
 final class KeyboardSessionTests: XCTestCase {
+    func testDictationSpacingSeparatesConsecutiveDictations() {
+        let join = KeyboardDictationSpacing.insertion
+        XCTAssertEqual(join("Vi ses klockan nio.", "Ta med kaffe."), " Ta med kaffe.")
+        XCTAssertEqual(join("hej", "då"), " då")
+        // Nothing before the cursor, or unknown context: insert as is.
+        XCTAssertEqual(join("", "Hej."), "Hej.")
+        XCTAssertEqual(join(nil, "Hej."), "Hej.")
+        // Already separated by a space or a line break.
+        XCTAssertEqual(join("Hej. ", "Då."), "Då.")
+        XCTAssertEqual(join("Hej.\n", "Då."), "Då.")
+        XCTAssertEqual(join("Hej.", " Då."), " Då.")
+        // Opening brackets and quotes before, closing punctuation after.
+        XCTAssertEqual(join("Se (", "bilagan"), "bilagan")
+        XCTAssertEqual(join("Han sa «", "hej"), "hej")
+        XCTAssertEqual(join("Klockan nio", "."), ".")
+        XCTAssertEqual(join("Klockan nio", ", tror jag"), ", tror jag")
+        XCTAssertEqual(join("Hej", ""), "")
+    }
+
     func testInterfaceStyleIsOptionalForOlderKeyboardSnapshots() throws {
         let snapshot = active()
         let encoded = try JSONEncoder().encode(snapshot)

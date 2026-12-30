@@ -16,7 +16,7 @@ final class DictationHotkeyTests: XCTestCase {
 
     func testHoldStartsAtThresholdAndEndsExactlyOnce() {
         var gesture = DictationHotkeyGesture()
-        XCTAssertEqual(gesture.press(at: 0, eligible: true), [])
+        XCTAssertEqual(gesture.press(at: 0, eligible: true), [.prepare])
         XCTAssertEqual(gesture.tick(at: 0.249), [])
         XCTAssertEqual(gesture.tick(at: 0.25), [.startHold])
         XCTAssertEqual(gesture.tick(at: 0.5), [])
@@ -27,7 +27,7 @@ final class DictationHotkeyTests: XCTestCase {
     func testDoubleTapDoesNotAlsoStartOrEndAHold() {
         var gesture = DictationHotkeyGesture()
         _ = gesture.press(at: 0, eligible: true)
-        XCTAssertEqual(gesture.release(at: 0.1), [.tap])
+        XCTAssertEqual(gesture.release(at: 0.1), [.discard, .tap])
         XCTAssertEqual(gesture.press(at: 0.3, eligible: true), [.doubleTap])
         XCTAssertEqual(gesture.tick(at: 0.6), [])
         XCTAssertEqual(gesture.release(at: 0.7), [])
@@ -37,13 +37,14 @@ final class DictationHotkeyTests: XCTestCase {
         var gesture = DictationHotkeyGesture()
         _ = gesture.press(at: 0, eligible: true)
         _ = gesture.release(at: 0.1)
-        XCTAssertEqual(gesture.press(at: 0.46, eligible: true), [])
-        XCTAssertEqual(gesture.release(at: 0.5), [.tap])
+        XCTAssertEqual(gesture.press(at: 0.46, eligible: true), [.prepare])
+        XCTAssertEqual(gesture.release(at: 0.5), [.discard, .tap])
     }
 
     func testShortcutBeforeThresholdNeverRecordsOrInserts() {
         var gesture = DictationHotkeyGesture()
         _ = gesture.press(at: 0, eligible: true)
+        XCTAssertEqual(gesture.interrupt(), [.discard])
         XCTAssertEqual(gesture.interrupt(), [])
         XCTAssertEqual(gesture.tick(at: 0.3), [])
         XCTAssertEqual(gesture.release(at: 1), [])
@@ -73,7 +74,7 @@ final class DictationHotkeyTests: XCTestCase {
         _ = gesture.press(at: 2, eligible: true)
         _ = gesture.release(at: 2.1)
         _ = gesture.reset()
-        XCTAssertEqual(gesture.press(at: 2.2, eligible: true), [])
+        XCTAssertEqual(gesture.press(at: 2.2, eligible: true), [.prepare])
     }
 
     func testInterveningInputBreaksDoubleTapSequence() {
@@ -81,6 +82,21 @@ final class DictationHotkeyTests: XCTestCase {
         _ = gesture.press(at: 0, eligible: true)
         _ = gesture.release(at: 0.1)
         _ = gesture.interrupt()
-        XCTAssertEqual(gesture.press(at: 0.2, eligible: true), [])
+        XCTAssertEqual(gesture.press(at: 0.2, eligible: true), [.prepare])
+    }
+
+    func testHoldKeepsPreparedAudioAndNeverDiscardsIt() {
+        var gesture = DictationHotkeyGesture()
+        XCTAssertEqual(gesture.press(at: 0, eligible: true), [.prepare])
+        XCTAssertEqual(gesture.tick(at: 0.25), [.startHold])
+        XCTAssertEqual(gesture.interrupt(), [.cancel])
+        XCTAssertEqual(gesture.release(at: 1), [])
+    }
+
+    func testIneligiblePressNeverPrepares() {
+        var gesture = DictationHotkeyGesture()
+        XCTAssertEqual(gesture.press(at: 0, eligible: false), [])
+        XCTAssertEqual(gesture.interrupt(), [])
+        XCTAssertEqual(gesture.release(at: 0.1), [])
     }
 }

@@ -3,16 +3,16 @@ import MumlaUI
 import SwiftUI
 
 struct PillView: View {
-    @MumlaTheme private var palette
     @ObservedObject var coordinator: AppCoordinator
+    @ObservedObject var presentation = PillPresentation()
     static let width: CGFloat = 380
     static let cornerRadius: CGFloat = 14
-    static func height(for state: PillState) -> CGFloat {
+    static func height(for state: PillState, modes: Bool = false) -> CGFloat {
         if case .transcript = state { return 208 }
-        return 92
+        return modes ? 152 : 92
     }
-    static func size(for state: PillState, style: DictationOverlayStyle) -> NSSize {
-        guard usesMinimalLayout(for: state, style: style) else { return NSSize(width: width, height: height(for: state)) }
+    static func size(for state: PillState, style: DictationOverlayStyle, modes: Bool = false) -> NSSize {
+        guard usesMinimalLayout(for: state, style: style) else { return NSSize(width: width, height: height(for: state, modes: modes)) }
         switch state {
         case .message: return NSSize(width: 256, height: 56)
         case .preparing, .transcribing: return NSSize(width: 156, height: 30)
@@ -29,30 +29,123 @@ struct PillView: View {
     }
 
     var body: some View {
+        // The state is already .hidden while the panel fades out. Keep the last frame until it is gone.
+        PillContent(coordinator: coordinator, isFrozen: presentation.isOnScreen && coordinator.pillState == .hidden)
+            .equatable()
+    }
+}
+
+/// Whether the panel is on screen, including while it fades out.
+@MainActor
+final class PillPresentation: ObservableObject {
+    @Published var isOnScreen = false
+}
+
+/// Does not observe the coordinator itself. PillView passes each change on, except while frozen.
+private struct PillContent: View, Equatable {
+    @MumlaTheme private var palette
+    let coordinator: AppCoordinator
+    let isFrozen: Bool
+
+    init(coordinator: AppCoordinator, isFrozen: Bool) {
+        self.coordinator = coordinator; self.isFrozen = isFrozen
+    }
+
+    /// Equal means "keep what is drawn", so only a frozen update counts as equal.
+    nonisolated static func == (_: PillContent, new: PillContent) -> Bool { new.isFrozen }
+
+    var body: some View {
         Group {
             if case let .transcript(record, copied) = coordinator.pillState {
                 transcript(record, copied: copied)
             } else if coordinator.settings.dictationOverlayStyle == .minimal {
                 minimalRecorder
+            } else if coordinator.showsDictationModes {
+                VStack(spacing: 8) {
+                    recorder
+                    if coordinator.isCommandDictation { commandPanel } else { modePicker }
+                }
             } else {
                 recorder
             }
         }
         .padding(isMinimalOverlay ? 4 : 8)
-        .frame(width: Self.size(for: coordinator.pillState, style: coordinator.settings.dictationOverlayStyle).width,
-               height: Self.size(for: coordinator.pillState, style: coordinator.settings.dictationOverlayStyle).height)
-        .mumlaSurface(radius: Self.cornerRadius(for: coordinator.pillState, style: coordinator.settings.dictationOverlayStyle), opacity: isMinimalOverlay ? 0.72 : 0.88)
-        .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius(for: coordinator.pillState, style: coordinator.settings.dictationOverlayStyle), style: .continuous))
+        .frame(width: PillView.size(for: coordinator.pillState, style: coordinator.settings.dictationOverlayStyle,
+                                modes: coordinator.showsDictationModes).width,
+               height: PillView.size(for: coordinator.pillState, style: coordinator.settings.dictationOverlayStyle,
+                                 modes: coordinator.showsDictationModes).height)
+        .mumlaSurface(radius: PillView.cornerRadius(for: coordinator.pillState, style: coordinator.settings.dictationOverlayStyle), opacity: isMinimalOverlay ? 0.72 : 0.88)
+        .clipShape(RoundedRectangle(cornerRadius: PillView.cornerRadius(for: coordinator.pillState, style: coordinator.settings.dictationOverlayStyle), style: .continuous))
         .mumlaAppearance()
         .mumlaFont(.body)
         .accessibilityElement(children: .contain)
     }
 
+    /// Mode keys for the dictation in progress. A choice is remembered for the target app.
+    private var modePicker: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(coordinator.dictationApp.map { mText("LÄGE FÖR \($0.name.uppercased())", "MODE FOR \($0.name.uppercased())") }
+                 ?? mText("LÄGE", "MODE"))
+                .mumlaFont(size: 9, weight: .semibold)
+                .foregroundStyle(palette.secondary)
+                .lineLimit(1)
+                .accessibilityHidden(true)
+            HStack(spacing: 4) {
+                ForEach(DictationStyle.allCases, id: \.self) { style in
+                    let selected = coordinator.activeDictationStyle == style
+                    Button { coordinator.selectDictationStyle(style) } label: {
+                        Text(style.title)
+                            .mumlaFont(size: 10, weight: .semibold)
+                            .lineLimit(1).minimumScaleFactor(0.8)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(MumlaStereoKeyStyle(isLatched: selected, height: 28))
+                    .help(style.explanation)
+                    .accessibilityLabel(coordinator.dictationApp.map { mText("\(style.title), läge för \($0.name)", "\(style.title), mode for \($0.name)") } ?? style.title)
+                    .accessibilityHint(style.explanation)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                    .accessibilityIdentifier("dictation.mode.\(style.rawValue)")
+                }
+            }
+        }
+    }
+
+    /// Command Mode: shows the selected text that the spoken instruction will change.
+    private var commandPanel: some View {
+        let selection = coordinator.commandSelection
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Text(mText("REDIGERA MARKERING", "EDIT SELECTION"))
+                Spacer(minLength: 6)
+                Text(selection.map { mText("\($0.count) TECKEN · SÄG ÄNDRINGEN", "\($0.count) CHARACTERS · SAY THE CHANGE") }
+                     ?? mText("INGET MARKERAT", "NOTHING SELECTED"))
+            }
+            .mumlaFont(size: 9, weight: .semibold)
+            .foregroundStyle(palette.secondary)
+            .lineLimit(1)
+            Text(selection.map { mText("”", "“") + $0.split(whereSeparator: \.isNewline).joined(separator: " ") + "”" }
+                 ?? mText("Markera text i ett textfält först.", "Select text in a text field first."))
+                .mumlaFont(size: 11)
+                .lineLimit(1).truncationMode(.tail)
+                // Muted LCD ink, not the window grey: grey on the sage display is unreadable in dark mode.
+                .foregroundStyle(selection == nil ? palette.lcdInk.opacity(0.75) : palette.lcdInk)
+                .padding(.horizontal, 10)
+                .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 7).fill(
+                    LinearGradient(colors: [palette.lcd, palette.lcdEnd], startPoint: .topLeading, endPoint: .bottomTrailing)))
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(selection.map {
+            mText("Redigera markering, \($0.count) tecken. Säg vad som ska ändras.", "Edit selection, \($0.count) characters. Say what to change.")
+        } ?? mText("Redigera markering. Inget är markerat.", "Edit selection. Nothing is selected."))
+        .accessibilityIdentifier("dictation.command")
+    }
+
     private var minimalRecorder: some View {
         HStack(spacing: 6) {
-            MumlaRecordingLight(recording: recording)
+            MumlaRecordingLight(recording: recording, onDisplay: false)
             if recording {
-                Text("REC").mumlaFont(size: 9, weight: .semibold)
+                Text(coordinator.isCommandDictation ? "EDIT" : "REC").mumlaFont(size: 9, weight: .semibold)
                 Text(elapsed).mumlaFont(size: 12).monospacedDigit()
                     .fixedSize()
             } else {
@@ -69,7 +162,7 @@ struct PillView: View {
     }
 
     private var isMinimalOverlay: Bool {
-        Self.usesMinimalLayout(for: coordinator.pillState, style: coordinator.settings.dictationOverlayStyle)
+        PillView.usesMinimalLayout(for: coordinator.pillState, style: coordinator.settings.dictationOverlayStyle)
     }
 
     private var recorder: some View {
@@ -139,7 +232,7 @@ struct PillView: View {
                 Button { coordinator.copyPillTranscript() } label: {
                     Label(mText("Kopiera", "Copy"), systemImage: copied ? "checkmark" : "doc.on.doc")
                         .padding(.horizontal, 16).frame(height: 44)
-                }.buttonStyle(MumlaKeyStyle()).accessibilityLabel(mText("Kopiera transkript", "Copy transcript"))
+                }.buttonStyle(MumlaKeyStyle(prominent: true)).accessibilityLabel(mText("Kopiera transkript", "Copy transcript"))
             }
         }
     }
@@ -159,10 +252,12 @@ struct PillView: View {
         switch coordinator.pillState {
         case .preparing: mText("FÖRBEREDER", "PREPARING")
         case .listening, .handsFree: "REC"
-        case .transcribing: coordinator.isFormattingDictation ? mText("FORMATERAR", "FORMATTING") : mText("TRANSKRIBERAR", "TRANSCRIBING")
+        case .transcribing:
+            coordinator.isEditingSelection ? mText("REDIGERAR", "EDITING")
+                : coordinator.isFormattingDictation ? mText("FORMATERAR", "FORMATTING") : mText("TRANSKRIBERAR", "TRANSCRIBING")
         case let .message(message): message
         case .transcript: mText("TEXTEN ÄR KLAR", "TRANSCRIPT READY")
-        case .hidden: "MUMla"
+        case .hidden: "MUMLA"
         }
     }
     private var language: String {

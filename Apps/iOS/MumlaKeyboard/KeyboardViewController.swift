@@ -3,6 +3,14 @@ import MumlaUI
 import SwiftUI
 import UIKit
 
+// MUMLA_DICTATION_ONLY_KEYBOARD (project.yml) ships the dictation-only surface.
+// Remove the flag to restore the full letter keyboard; the typing code stays in place.
+#if MUMLA_DICTATION_ONLY_KEYBOARD
+let keyboardIsDictationOnly = true
+#else
+let keyboardIsDictationOnly = false
+#endif
+
 @MainActor
 final class KeyboardViewController: UIInputViewController {
     private let client = KeyboardClient()
@@ -17,11 +25,11 @@ final class KeyboardViewController: UIInputViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         primaryLanguage = typing.language
-        Task { [weak self] in
+        if !keyboardIsDictationOnly { Task { [weak self] in
             guard let self else { return }
             let lexicon = await requestSupplementaryLexicon()
             typing.setLexicon(lexicon.entries.map { (input: $0.userInput, output: $0.documentText) })
-        }
+        } }
         client.onRefresh = { [weak self] in self?.receiveResult(); self?.updateHeight() }
         let root = KeyboardRoot(client: client, controller: self)
         let host = UIHostingController(rootView: root)
@@ -34,7 +42,7 @@ final class KeyboardViewController: UIInputViewController {
             host.view.topAnchor.constraint(equalTo: view.topAnchor),
             host.view.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
-        let height = view.heightAnchor.constraint(equalToConstant: 344)
+        let height = view.heightAnchor.constraint(equalToConstant: keyboardIsDictationOnly ? 226 : 344)
         height.priority = .init(999); height.isActive = true
         heightConstraint = height; self.host = host
     }
@@ -47,6 +55,12 @@ final class KeyboardViewController: UIInputViewController {
     override func viewWillDisappear(_ animated: Bool) {
         visible = false; client.pause(); typing.deactivate(); lastContext = nil
         super.viewWillDisappear(animated)
+    }
+    override func viewWillLayoutSubviews() {
+        super.viewWillLayoutSubviews()
+        // Apple: read needsInputModeSwitchKey here; hide our globe when the system shows one.
+        let needsGlobe = needsInputModeSwitchKey
+        if client.showsGlobe != needsGlobe { client.showsGlobe = needsGlobe }
     }
     override func viewDidLayoutSubviews() { super.viewDidLayoutSubviews(); updateHeight() }
     override func textDidChange(_ textInput: (any UITextInput)?) {
@@ -70,6 +84,26 @@ final class KeyboardViewController: UIInputViewController {
         else if client.snapshot.phase == .failed && client.snapshot.canRetry { client.send(.retry) }
         else { client.send(.start, documentID: textDocumentProxy.documentIdentifier) }
     }
+    /// Opens Mumla with `mumla://keyboard/start`, which starts the keyboard session in the app.
+    /// Internal TestFlight only: App Review guideline 4.4.1 does not let keyboards open other apps.
+    /// `UIApplication.open` is unavailable to extensions at compile time, so the call goes through the
+    /// responder chain to the process's application object (the method Raycast and Wispr Flow rely on).
+    /// iOS opens apps from keyboards only with Full Access. Returns false when no application was found.
+    func openMumlaToStartSession() -> Bool {
+        guard hasFullAccess else { return false }
+        let selector = NSSelectorFromString("openURL:options:completionHandler:")
+        var responder: UIResponder? = self
+        while let current = responder {
+            if let application = current as? UIApplication, application.responds(to: selector) {
+                typealias Open = @convention(c) (AnyObject, Selector, NSURL, NSDictionary, AnyObject?) -> Void
+                let open = unsafeBitCast(application.method(for: selector), to: Open.self)
+                open(application, selector, KeyboardSessionDestination.startURL as NSURL, NSDictionary(), nil)
+                return true
+            }
+            responder = current.next
+        }
+        return false
+    }
     func insertResult() {
         guard visible, hasFullAccess, let store = client.store, let result = client.result,
               client.snapshot.isAlive(), result.id == client.snapshot.resultID,
@@ -79,7 +113,9 @@ final class KeyboardViewController: UIInputViewController {
             guard fresh.isAlive(), fresh.sessionID == result.sessionID, fresh.resultID == result.id else { return }
             if try store.claim(result.id) {
                 applyingEdit = true
-                textDocumentProxy.insertText(result.text)
+                // A second dictation must not run into the first: add a space when needed.
+                textDocumentProxy.insertText(KeyboardDictationSpacing.insertion(
+                    before: textDocumentProxy.documentContextBeforeInput, text: result.text))
                 applyingEdit = false
                 typing.reset(); refreshTyping()
                 MumlaFeedback.success()
@@ -96,14 +132,19 @@ final class KeyboardViewController: UIInputViewController {
     }
     private func updateHeight() {
         let landscape = view.window?.windowScene?.interfaceOrientation.isLandscape == true
-        let height: CGFloat = landscape ? (client.result == nil ? 266 : 306) : (client.result == nil ? 344 : 384)
+        let height: CGFloat = keyboardIsDictationOnly
+            ? (landscape ? (client.result == nil ? 180 : 224) : (client.result == nil ? 226 : 270))
+            : (landscape ? (client.result == nil ? 266 : 306) : (client.result == nil ? 344 : 384))
         if heightConstraint?.constant != height { heightConstraint?.constant = height }
     }
     func type(_ text: String) {
+        // Dictation-only keys insert literally: no autocorrect may rewrite dictated words.
+        if keyboardIsDictationOnly { applyingEdit = true; textDocumentProxy.insertText(text); applyingEdit = false; return }
         refreshTyping()
         apply(typing.insert(text))
     }
     func delete() {
+        if keyboardIsDictationOnly { applyingEdit = true; textDocumentProxy.deleteBackward(); applyingEdit = false; return }
         refreshTyping()
         apply(typing.delete())
     }
@@ -186,7 +227,9 @@ private struct KeyboardRoot: View {
                 typing.toggleLanguage(); controller?.primaryLanguage = typing.language
             },
             onCorrection: { typing.toggleCorrection() }, onCursorMove: { controller?.moveCursor($0) },
-            pendingAction: client.pending?.action)
+            pendingAction: client.pending?.action, dictationOnly: keyboardIsDictationOnly,
+            showsNextKeyboard: client.showsGlobe,
+            onStartSession: { controller?.openMumlaToStartSession() ?? false })
     }
 }
 
@@ -217,6 +260,8 @@ private final class KeyboardClient: ObservableObject {
     @Published var notice: String?
     @Published var pending: KeyboardSessionCommand?
     @Published var returnTitle = "↵"
+    /// False when iOS shows its own globe below the keyboard (Face ID iPhones).
+    @Published var showsGlobe = true
     var requestID: UUID?
     var store: KeyboardSessionStore?
     var onRefresh: (() -> Void)?

@@ -2,6 +2,7 @@ import AppKit
 import Carbon
 import MumlaAudio
 import MumlaCore
+import MumlaUI
 import XCTest
 @testable import MumlaMac
 
@@ -237,7 +238,7 @@ final class DJIMicCoordinatorTests: XCTestCase {
         XCTAssertEqual(coordinator.pillState, .hidden)
         coordinator.setAppUpdateInstallationInProgress(false)
         await coordinator.djiMicButtonPressed(receiverID: 1)
-        if !IsSecureEventInputEnabled() { XCTAssertEqual(coordinator.pillState, .message("Download model first")) }
+        if !IsSecureEventInputEnabled() { XCTAssertEqual(coordinator.pillState, .message(mText("Hämta modellen först", "Download model first"))) }
     }
 
     private func makeCoordinator(_ directory: URL) -> AppCoordinator {

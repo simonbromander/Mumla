@@ -9,6 +9,8 @@ public enum MumlaFeedback {
     private static let latchGenerator = UIImpactFeedbackGenerator(style: .rigid)
     #endif
     public static let preferenceKey = "mumla.hapticsEnabled"
+    /// How long a copy button shows its checkmark.
+    public static let copiedDuration: Duration = .seconds(2.5)
     public static var enabled: Bool { UserDefaults.standard.object(forKey: preferenceKey) as? Bool ?? true }
 
     public static func press() {

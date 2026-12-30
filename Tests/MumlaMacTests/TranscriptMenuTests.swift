@@ -98,7 +98,10 @@ final class TranscriptMenuTests: XCTestCase {
         coordinator.presentInsertion(result, record: record)
         XCTAssertEqual(coordinator.pillState, .transcript(record, copied: false))
         system.exposePastedValue = true
-        try await Task.sleep(for: .milliseconds(100))
+        // Late verification runs on a timer; a busy CI machine can need far more than the 40 ms it asks for.
+        for _ in 0..<100 where coordinator.pillState != .hidden {
+            try await Task.sleep(for: .milliseconds(20))
+        }
         XCTAssertEqual(coordinator.pillState, .hidden)
         XCTAssertEqual(system.postCount, 1)
     }

@@ -15,6 +15,7 @@ struct KeyboardPreviewHarness: View {
     @State private var output = ""
     @State private var preview: String?
     @State private var samples = Array(repeating: 0.0, count: 43)
+    private let dictationOnly = CommandLine.arguments.contains("--keyboard-dictation-only")
     var body: some View {
         VStack(spacing: 16) {
             Text("Mumla keyboard / UI test").mumlaFont(.headline)
@@ -36,10 +37,14 @@ struct KeyboardPreviewHarness: View {
                         samples = (0..<43).map { 0.15 + abs(sin(Double($0) * 0.77)) * 0.65 }
                     }
                 }, onCancel: { snapshot.phase = .ready; snapshot.recordingStartedAt = nil; preview = nil },
-                onInsert: { output += preview ?? ""; preview = nil; snapshot.phase = .ready },
+                onInsert: { output += KeyboardDictationSpacing.insertion(before: output, text: preview ?? ""); preview = nil; snapshot.phase = .ready },
                 onEnd: { snapshot = .init() }, onKey: { output += $0 },
-                onDelete: { if !output.isEmpty { output.removeLast() } }, onReturn: { output += "\n" })
-                .frame(height: UIDevice.current.orientation.isLandscape ? (preview == nil ? 266 : 306) : (preview == nil ? 344 : 384))
+                onDelete: { if !output.isEmpty { output.removeLast() } }, onReturn: { output += "\n" }, dictationOnly: dictationOnly,
+                // Mirrors a Face ID iPhone, where iOS shows the globe below the keyboard.
+                showsNextKeyboard: !dictationOnly,
+                // Stands in for opening Mumla: shows the start link instead of switching apps.
+                onStartSession: dictationOnly ? { output = KeyboardSessionDestination.startURL.absoluteString; return true } : nil)
+                .frame(height: keyboardHeight)
         }
         .padding(.top, 16).background(palette.background)
         .preferredColorScheme(MumlaAppearance(rawValue: snapshot.appearance)?.colorScheme)
@@ -52,8 +57,18 @@ struct KeyboardPreviewHarness: View {
     }
 }
 
+private extension KeyboardPreviewHarness {
+    // Mirrors KeyboardViewController.updateHeight() for both surfaces.
+    var keyboardHeight: CGFloat {
+        let landscape = UIDevice.current.orientation.isLandscape
+        if dictationOnly { return landscape ? (preview == nil ? 180 : 224) : (preview == nil ? 226 : 270) }
+        return landscape ? (preview == nil ? 266 : 306) : (preview == nil ? 344 : 384)
+    }
+}
+
 struct KeyboardHostHarness: View {
     @State private var text = ""
+    @State private var openedURL = "none"
     @FocusState private var focused: Bool
     private var literal: Bool { CommandLine.arguments.contains("--keyboard-literal-field") }
     var body: some View {
@@ -64,7 +79,10 @@ struct KeyboardHostHarness: View {
                 .autocorrectionDisabled(literal)
                 .keyboardType(literal ? .URL : .default)
                 .accessibilityIdentifier("keyboard.hostField")
+            // Shows the link the keyboard opened, for the open-Mumla UI test.
+            Text(openedURL).mumlaFont(.caption).accessibilityIdentifier("keyboard.openedURL")
         }.padding(20).onAppear { focused = true }
+            .onOpenURL { openedURL = $0.absoluteString }
             .task {
                 guard (CommandLine.arguments.contains("--keyboard-session-fixture") || CommandLine.arguments.contains("--keyboard-stale-session-fixture")),
                       let store = KeyboardSessionStore.shared() else { return }

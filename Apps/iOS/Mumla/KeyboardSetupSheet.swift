@@ -57,15 +57,15 @@ struct KeyboardSetupSheet: View {
                     VStack(alignment: .leading, spacing: 16) {
                         step("01", mText("Lägg till Mumla under Inställningar → Allmänt → Tangentbord → Tangentbord.", "Add Mumla in Settings → General → Keyboard → Keyboards."))
                         step("02", mText("Aktivera Full åtkomst för Mumla. Det låter tangentbordet prata med appen på den här enheten. Ingenting skickas till en server.", "Enable Full Access for Mumla. This lets the keyboard communicate with the app on this device. Nothing is sent to a server."))
-                        step("03", mText("Starta en session här, gå tillbaka till din app och välj Mumla med jordgloben.", "Start a session here, switch back to your app and choose Mumla with the globe key."))
+                        step("03", mText("Välj Mumla med jordgloben och tryck på knappen. Mumla öppnas och startar sessionen. Gå tillbaka med ◀ uppe till vänster.", "Choose Mumla with the globe key and tap the large key. Mumla opens and starts the session. Go back with ◀ in the top-left corner."))
                     }
                     if session.keyboardSnapshot.isAlive() {
-                        Label(mText("Mikrofonen är aktiv tills sessionen avslutas. Ljud sparas bara när du trycker på inspelningsknappen.", "The microphone stays active until the session ends. Audio is saved only while the recording key is on."), systemImage: "mic.fill")
+                        Label(mText("Mikrofonen är aktiv tills sessionen avslutas. Ljud sparas bara när du trycker på inspelningsknappen. Gå tillbaka till din app med ◀ uppe till vänster.", "The microphone stays active until the session ends. Audio is saved only while the recording key is on. Go back to your app with ◀ in the top-left corner."), systemImage: "mic.fill")
                             .mumlaFont(.subheadline).foregroundStyle(palette.secondary)
                         Text(session.keyboardSnapshot.expiresAt, style: .time)
                             .mumlaFont(.headline).accessibilityLabel(mText("Sessionen slutar", "Session ends"))
                     } else {
-                        Text(mText("Mikrofonen hålls aktiv under vald sessionstid, vilket använder batteri. Låsning eller ett samtal avslutar sessionen. Vanlig textinmatning fungerar även utan Full åtkomst.", "The microphone stays active for the selected duration, using battery. Locking or a call ends the session. Regular typing works without Full Access."))
+                        Text(mText("Mikrofonen hålls aktiv under vald sessionstid, vilket använder batteri. Låsning eller ett samtal avslutar sessionen. Tangentbordet är bara för diktering. Mumla lägger själv in mellanslag mellan två dikteringar.", "The microphone stays active for the selected duration, using battery. Locking or a call ends the session. The keyboard is dictation-only. Mumla adds a space between two dictations."))
                             .mumlaFont(.subheadline).foregroundStyle(palette.secondary)
                     }
                     if !session.modelReady {

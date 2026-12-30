@@ -283,6 +283,129 @@ final class DictationFormattingTests: XCTestCase {
     }
 }
 
+@MainActor
+final class DictationModeTests: XCTestCase {
+    func testRewritingModeSendsStyleAndKeepsOriginalInHistory() async throws {
+        let rewrite = "Hej Anna, vi ses imorgon."
+        let probe = FormattingProbe(output: rewrite)
+        let fixture = Fixture(formatter: probe.formatter)
+        defer { fixture.cleanUp() }
+        let original = DictationRecord(text: "eh hej Anna vi ses ses imorgon", language: .swedish)
+        try await fixture.coordinator.completeDictation(original, target: fixture.target, style: .message)
+        let requests = await probe.requests
+        XCTAssertEqual(requests.map(\.style), [.message])
+        XCTAssertEqual(fixture.system.text, rewrite)
+        let saved = try XCTUnwrap(fixture.history.load().first)
+        XCTAssertEqual(saved.text, rewrite)
+        XCTAssertEqual(saved.originalText, original.text)
+    }
+
+    func testDefaultModeComesFromSettingsWhenNoneIsGiven() async throws {
+        let probe = FormattingProbe(output: "- Köp mjölk\n- Hämta paket")
+        let fixture = Fixture(formatter: probe.formatter)
+        defer { fixture.cleanUp() }
+        fixture.coordinator.setDictationStyle(.list)
+        try await fixture.coordinator.completeDictation(DictationRecord(text: "köp mjölk hämta paket", language: .swedish), target: nil)
+        let requests = await probe.requests
+        XCTAssertEqual(requests.map(\.style), [.list])
+    }
+
+    func testOriginalModeSkipsTheModel() async throws {
+        let probe = FormattingProbe(output: "changed")
+        let fixture = Fixture(formatter: probe.formatter)
+        defer { fixture.cleanUp() }
+        fixture.coordinator.setDictationStyle(.clean)
+        try await fixture.coordinator.completeDictation(fixture.original, target: fixture.target, style: .original)
+        let requests = await probe.requests
+        XCTAssertTrue(requests.isEmpty)
+        XCTAssertEqual(fixture.system.text, fixture.original.text)
+    }
+
+    func testDefaultModeRemovesAppEntriesThatMatchIt() throws {
+        let fixture = Fixture(formatter: FormattingProbe(output: "").formatter)
+        defer { fixture.cleanUp() }
+        fixture.coordinator.setAppDictationStyle(.message, bundleIdentifier: "com.tinyspeck.slackmacgap")
+        fixture.coordinator.setAppDictationStyle(.email, bundleIdentifier: "com.apple.mail")
+        fixture.coordinator.setDictationStyle(.message)
+        XCTAssertEqual(fixture.coordinator.settings.appDictationStyles, ["com.apple.mail": .email])
+        fixture.coordinator.setAppDictationStyle(.message, bundleIdentifier: "com.apple.mail")
+        XCTAssertEqual(fixture.coordinator.settings.appDictationStyles, [:])
+        let saved = try AppSettingsStore(directory: fixture.directory).load()
+        XCTAssertEqual(saved.dictationStyle, .message)
+        XCTAssertEqual(saved.appDictationStyles, [:])
+        fixture.coordinator.setAppDictationStyle(.email, bundleIdentifier: "com.apple.mail")
+        fixture.coordinator.removeAppDictationStyle(bundleIdentifier: "com.apple.mail")
+        XCTAssertEqual(fixture.coordinator.settings.appDictationStyles, [:])
+    }
+
+    func testPillChoiceWithoutTargetAppChangesOnlyThisDictation() {
+        let fixture = Fixture(formatter: FormattingProbe(output: "").formatter)
+        defer { fixture.cleanUp() }
+        XCTAssertNil(fixture.coordinator.dictationApp)
+        fixture.coordinator.selectDictationStyle(.email)
+        XCTAssertEqual(fixture.coordinator.activeDictationStyle, .email)
+        XCTAssertEqual(fixture.coordinator.settings.appDictationStyles, [:])
+        XCTAssertEqual(fixture.coordinator.settings.dictationStyle, .original)
+    }
+}
+
+@MainActor
+final class CommandModeTests: XCTestCase {
+    func testCommandEditsSelectionPastesItAndKeepsOriginalInHistory() async throws {
+        let probe = FormattingProbe(output: "Jag kan tyvärr inte delta i mötet i morgon.")
+        let fixture = Fixture(formatter: probe.formatter)
+        defer { fixture.cleanUp() }
+        let selection = "jag kan inte komma på mötet imorgon"
+        fixture.system.text = selection
+        let spoken = DictationRecord(text: "gör det mer formellt", language: .swedish)
+        await fixture.coordinator.completeCommand(spoken, selection: selection, target: fixture.target)
+        let requests = await probe.requests
+        XCTAssertEqual(requests.map(\.instruction), ["gör det mer formellt"])
+        XCTAssertEqual(requests.map(\.text), [selection])
+        XCTAssertEqual(fixture.system.text, "Jag kan tyvärr inte delta i mötet i morgon.")
+        let saved = try XCTUnwrap(fixture.history.load().first)
+        XCTAssertEqual(saved.text, "Jag kan tyvärr inte delta i mötet i morgon.")
+        XCTAssertEqual(saved.originalText, selection)
+    }
+
+    func testCommandWithoutSelectionDoesNotCallTheModel() async throws {
+        let probe = FormattingProbe(output: "anything")
+        let fixture = Fixture(formatter: probe.formatter)
+        defer { fixture.cleanUp() }
+        await fixture.coordinator.completeCommand(DictationRecord(text: "gör det kortare", language: .swedish),
+                                                  selection: nil, target: fixture.target)
+        let requests = await probe.requests
+        XCTAssertTrue(requests.isEmpty)
+        XCTAssertEqual(fixture.system.postCount, 0)
+        XCTAssertTrue(try fixture.history.load().isEmpty)
+        guard case .message = fixture.coordinator.pillState else { return XCTFail("Expected a message in the pill") }
+    }
+
+    func testRejectedEditLeavesSelectionAndHistoryUnchanged() async throws {
+        let probe = FormattingProbe(output: "Here is the shorter version:\nVi ses.")
+        let fixture = Fixture(formatter: probe.formatter)
+        defer { fixture.cleanUp() }
+        fixture.system.text = "Vi ses i morgon klockan nio."
+        await fixture.coordinator.completeCommand(DictationRecord(text: "make it shorter", language: .english),
+                                                  selection: "Vi ses i morgon klockan nio.", target: fixture.target)
+        XCTAssertEqual(fixture.system.postCount, 0)
+        XCTAssertEqual(fixture.system.text, "Vi ses i morgon klockan nio.")
+        XCTAssertTrue(try fixture.history.load().isEmpty)
+    }
+
+    func testCommandModeLastsOnlyForOnePress() {
+        let fixture = Fixture(formatter: FormattingProbe(output: "").formatter)
+        defer { fixture.cleanUp() }
+        fixture.coordinator.requestCommandMode()
+        XCTAssertTrue(fixture.coordinator.isCommandDictation)
+        fixture.coordinator.cancelDictation()
+        XCTAssertFalse(fixture.coordinator.isCommandDictation)
+        fixture.coordinator.requestCommandMode()
+        fixture.coordinator.prepareDictation()
+        XCTAssertFalse(fixture.coordinator.isCommandDictation, "A new press starts as plain dictation")
+    }
+}
+
 private actor FormattingProbe {
     let output: String
     let suspend: Bool

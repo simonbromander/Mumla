@@ -9,6 +9,79 @@ Mumla iOS and macOS use the preserved App Store bundle identity:
   replacing this legacy companion identifier, even when earlier rebuilt iOS
   packages omitted the Watch app.
 
+## Verified iOS Release 40: 2026-12-09
+
+- Source `55c28417ca944ce4027bd5e8f8babaa230fc9962` is main after PR #27 (UI
+  tidy-up: empty-state actions in History and Dictionary, Clear search, a
+  readable keyboard waveform in dark mode, accent labels on main actions, and
+  Mac-only pill and Settings changes). Same dictation-only keyboard as build 39,
+  so internal TestFlight only. No new provider, permission or data sharing.
+- Locally on the identical PR head tree, 481 package tests (12 optional skips)
+  and the iOS Simulator build passed; PR #27 CI passed on its second run after
+  one timing flake in `TranscriptMenuTests`. The Xcode UI test suites were not
+  run. Empty-state keys were checked in the Simulator; device behaviour is not
+  established by Simulator checks.
+- Archive signature verified; app, keyboard and widget extensions are build 40
+  with `get-task-allow=false`. Apple accepted the upload at
+  `2026-12-09T12:17:52Z`; processing completed at `2026-12-09T12:19:57Z`.
+  Build `f61bb2f5-b95f-4a4e-83e7-cabea2383c8a` was independently verified
+  VALID / IN_BETA_TESTING at `2026-12-09T12:21:29Z`. Existing internal Test and
+  Friends groups both include it, with no new audience. External review and a
+  public App Store submission were not requested or made.
+- Swedish/English notes from `fastlane/testflight/ios-1.0.1-40.json` were saved
+  and read back at `2026-12-09T12:20:13Z`. IPA SHA-256:
+  `ab28084614e18beca287bf9a004e18532a9784b02f5c004307a47bd72da7fe66`.
+  Logs use `.build/ios40-*`. The first signed build attempt stopped before
+  upload because the shell had no UTF-8 locale; the rerun used `LC_ALL=en_US.UTF-8`.
+
+## Verified iOS Release 39: 2026-12-09
+
+- Source `c9aa75d9f68d7e78b7c9a2cc43e2b8ac5306d608` is main after PR #24
+  (dictation-only keyboard with the open-Mumla key, as build 38) and PRs #23
+  and #25 (Mac Command Mode and paste fix; their shared code only adds
+  functions, so iPhone behaviour is unchanged). Internal TestFlight only: the
+  open-Mumla key uses the responder chain, which App Review guideline 4.4.1
+  forbids. No new provider, permission or data sharing.
+- Locally on this source, 481 package tests (12 optional skips) and the iOS
+  Simulator build passed; PR #24 CI passed. The 7 keyboard UI tests passed on
+  the PR head before the merge. Device recording, the way back with the system
+  ◀ link and haptics are not established by Simulator checks.
+- Archive signature verified. Apple accepted the upload at
+  `2026-12-09T08:59:29Z`; processing completed at `2026-12-09T09:01:34Z`.
+  Build `d6499a7c-e6f4-4e8c-979a-9f7df9584b9e` was independently verified
+  VALID / IN_BETA_TESTING at `2026-12-09T09:02:52Z`. Existing internal Test and
+  Friends groups both include it, with no new audience. External review and a
+  public App Store submission were not requested or made.
+- Swedish/English notes from `fastlane/testflight/ios-1.0.1-39.json` were saved
+  and read back at `2026-12-09T09:01:50Z`. IPA SHA-256:
+  `5f4526556a84a9bc179b07d6a02e9717e26592aa47997f7800818354b3dabdaf`.
+  Logs use `.build/ios39-*`.
+
+## Verified iOS Release 38: 2026-12-09
+
+- Source `294c5e4e945c8bbcd940211fbc702d067458be42` (PR #24, not merged at
+  upload) makes the keyboard dictation-only: one large key, return, an
+  automatic space between dictations, and a key that opens Mumla with
+  `mumla://keyboard/start` to start the session. The open-Mumla key uses the
+  responder chain, which App Review guideline 4.4.1 forbids, so this build is
+  for internal TestFlight only. No new provider, permission or data sharing.
+- Locally, 468 package tests (11 optional skips), the iOS Simulator build and 7
+  keyboard UI tests on an English iPhone 17 Simulator (iOS 26.4) passed. Device
+  recording, the way back with the system ◀ link and haptics are not
+  established by Simulator checks.
+- Build 37 already existed in App Store Connect with no runbook entry, so this
+  upload received build 38. Archive signature verified; the keyboard keeps
+  `group.com.mumla.app` and `get-task-allow=false`.
+- Apple accepted the upload at `2026-12-09T08:27:54Z`; processing completed at
+  `2026-12-09T08:31:00Z`. Build `2678f5c3-2451-4f58-8dd8-43de09c6ba8d` was
+  independently verified VALID / IN_BETA_TESTING at `2026-12-09T08:32:38Z`.
+  Existing internal Test and Friends groups both include it, with no new audience.
+  External review and a public App Store submission were not requested or made.
+- Swedish/English notes from `fastlane/testflight/ios-1.0.1-38.json` were saved
+  and read back at `2026-12-09T08:31:22Z`. IPA SHA-256:
+  `3aee1513f0af1518d834d9a3575e1d67eaa8aa2129dc4175e5b2ecefdc060179`.
+  Logs use `.build/ios37-*` (preflight, build, upload) and `.build/ios38-*`.
+
 ## Verified iOS Release 36: 2026-11-13
 
 - Source `f392a705a761973dcdf9a6dd646f1d41dd40d220` adds Classic/Native styles

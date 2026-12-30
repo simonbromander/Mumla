@@ -1,5 +1,57 @@
 # Full-Capability Mac Distribution
 
+## Dictation Modes And Command Mode Beta: 2026-12-09
+
+- Universal direct `1.0.1 (56)` is published as a prerelease in both public
+  repositories from `c15079a` (PR #22 dictation modes, PR #25 paste fix,
+  PR #23 Command Mode). Exact-source Contributor CI `48260981624` passed.
+- Local checks: 480 Swift tests, 468 passed, 12 optional model/hardware skips,
+  0 failures. iOS, Mac and Watch builds pass. The real Qwen3.5 4B model passed
+  6 of 6 rewrite cases and 6 of 6 Command Mode cases. On the release Mac the
+  owner checked paste into Electron apps and Command Mode by hand while the
+  system-wide Accessibility query still failed (kAXErrorCannotComplete).
+- Apple notarization `5faf156f-7352-477e-8aad-7a1fde1aaf18` was Accepted.
+- ZIP size: 38,411,559 bytes. SHA-256:
+  `0904ff7b19dc842d5261901c13b6dede973584861b96c56b9491e14987547b80`.
+  Anonymous downloads from both repositories match. Feed commit `7b018fd` is
+  live and byte-identical to signed staging. Ed25519 and download checks pass
+  for builds 56, 55 and 54.
+- Website commit `c95f0fa` updates only Mac download/version references and
+  their tests. All 21 unit and 48 browser checks pass locally. Production
+  worker version `65a069aa-0b78-48c8-b126-1bf1ffd3227c` is live; the live
+  JavaScript matches the tested build, and all Mac links show build 56.
+  [Download and testing notes](https://github.com/simonbromander/Mumla-Releases/releases/tag/macos-1.0.1-56).
+
+## AirPods Sound And Guided Setup Beta: 2026-12-09
+
+- Universal direct `1.0.1 (55)` is published as a prerelease in both public
+  repositories from `acd1ea2ad1d70d8f4d961a64a210b4ca730f98f9` (PR #21).
+  Exact-source Contributor CI `48238505528` passed. Build 54 was released from
+  the unmerged `linus/mac-release-54` branch; its Instant Mic setting is not in
+  main, so build 55 replaces it with the Airband AirPods setting. Middle mouse
+  dictation is unchanged.
+- Local checks: 445 Swift tests, 435 passed, 10 optional model/hardware skips,
+  0 failures. Release-helper tests and iOS/Mac/Watch builds pass. Live checks on
+  a Mac covered the setup card, permissions, Dictionary, History search, AirPods
+  settings, window reopen and key-press start (288 ms cold, 55 ms warm). A full
+  spoken dictation into another app was not completed for this build.
+- Apple notarization `440f884a-ea22-4d5a-a3a9-08e4da63c3b7` was Accepted.
+  Developer ID signing, hardened runtime, both architectures, stapled ticket and
+  Gatekeeper pass on staging and a fresh ZIP extraction. Only ZIP and checksum
+  are public assets; symbols remain private.
+- ZIP size: 38,304,641 bytes. SHA-256:
+  `5e0f610e3a0837f2a4e282ad7b2f0de82e082cfd72fec1315eb8d322f94229d3`.
+  Both repositories report the matching asset digest, and anonymous downloads
+  match. Feed commit `078de6b` is live and byte-identical to signed staging.
+  Anonymous download and Ed25519 checks pass for builds 55, 54 and 53.
+- Website commit `9cc8f05194e6da5f7a154293aaf5cc036d177488` updates only Mac
+  download/version references and their tests. All 21 unit and 48 browser
+  checks pass locally. Production worker version
+  `56001a95-4215-41a2-8b4a-ab2102b96577` was published manually. The live
+  JavaScript matches the tested build, and all Mac links show build 55.
+- Updater installation/relaunch remains a target-Mac acceptance check.
+  [Download and testing notes](https://github.com/simonbromander/Mumla-Releases/releases/tag/macos-1.0.1-55).
+
 ## Meeting Start Recovery Beta: 2026-11-17
 
 - Universal direct `1.0.1 (53)` is published as a prerelease in both public

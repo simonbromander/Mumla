@@ -38,6 +38,11 @@ public final class MicrophoneRecorder: NSObject, @unchecked Sendable {
         }
     }
 
+    /// True when microphone access is already granted. Never shows a prompt.
+    public var microphonePermissionIsGranted: Bool {
+        AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
+    }
+
     /// Starts recording. On macOS, a connected `inputDeviceUID` is used regardless of the
     /// system default input; otherwise the system default is used.
     public func start(inputDeviceUID: String? = nil) throws -> URL {
